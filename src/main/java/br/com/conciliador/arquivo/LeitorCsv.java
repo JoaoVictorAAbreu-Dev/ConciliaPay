@@ -1,0 +1,227 @@
+package br.com.conciliador.arquivo;
+
+import br.com.conciliador.dominio.Cobranca;
+import br.com.conciliador.dominio.MeioPagamento;
+import br.com.conciliador.dominio.Transacao;
+import br.com.conciliador.validacao.ValidacaoConciliacaoException;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.Reader;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+
+/**
+ * Lê cobranças e transações de arquivos CSV.
+ *
+ * <p>Formato aceito:</p>
+ * <ul>
+ *     <li>Primeira linha é o cabeçalho; as colunas são localizadas pelo nome, em qualquer ordem.</li>
+ *     <li>Separador {@code ;} ou {@code ,}, detectado pelo cabeçalho.</li>
+ *     <li>Valores com ponto decimal ({@code 1234.56}); com separador {@code ;} também é aceito
+ *     o formato brasileiro ({@code 1.234,56}).</li>
+ *     <li>Datas em {@code aaaa-mm-dd} ou {@code dd/mm/aaaa}.</li>
+ *     <li>Meio {@code PIX} ou {@code BOLETO} (sem diferenciar maiúsculas).</li>
+ *     <li>Linhas em branco são ignoradas; IDs repetidos no mesmo arquivo são rejeitados.</li>
+ * </ul>
+ *
+ * <p>Cobranças usam a coluna de data {@code data_vencimento}; transações, {@code data_pagamento}.</p>
+ */
+public final class LeitorCsv {
+
+    public static final String COLUNA_ID = "id";
+    public static final String COLUNA_VALOR = "valor";
+    public static final String COLUNA_MEIO = "meio";
+    public static final String COLUNA_IDENTIFICADOR = "identificador";
+    public static final String COLUNA_DATA_VENCIMENTO = "data_vencimento";
+    public static final String COLUNA_DATA_PAGAMENTO = "data_pagamento";
+
+    private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/uuuu")
+            .withResolverStyle(ResolverStyle.STRICT);
+    private static final Pattern VALOR_BR = Pattern.compile("\\d{1,3}(\\.\\d{3})*(,\\d+)?|\\d+(,\\d+)?");
+
+    public List<Cobranca> lerCobrancas(Path arquivo) throws IOException {
+        try (Reader reader = Files.newBufferedReader(arquivo, StandardCharsets.UTF_8)) {
+            return lerCobrancas(reader, arquivo.toString());
+        }
+    }
+
+    public List<Transacao> lerTransacoes(Path arquivo) throws IOException {
+        try (Reader reader = Files.newBufferedReader(arquivo, StandardCharsets.UTF_8)) {
+            return lerTransacoes(reader, arquivo.toString());
+        }
+    }
+
+    public List<Cobranca> lerCobrancas(Reader reader, String origem) throws IOException {
+        return ler(reader, origem, COLUNA_DATA_VENCIMENTO, linha -> new Cobranca(
+                linha.texto(COLUNA_ID),
+                linha.valor(COLUNA_VALOR),
+                linha.meio(COLUNA_MEIO),
+                linha.data(COLUNA_DATA_VENCIMENTO),
+                linha.texto(COLUNA_IDENTIFICADOR)
+        ), Cobranca::id);
+    }
+
+    public List<Transacao> lerTransacoes(Reader reader, String origem) throws IOException {
+        return ler(reader, origem, COLUNA_DATA_PAGAMENTO, linha -> new Transacao(
+                linha.texto(COLUNA_ID),
+                linha.valor(COLUNA_VALOR),
+                linha.meio(COLUNA_MEIO),
+                linha.data(COLUNA_DATA_PAGAMENTO),
+                linha.texto(COLUNA_IDENTIFICADOR)
+        ), Transacao::id);
+    }
+
+    private <T> List<T> ler(
+            Reader reader,
+            String origem,
+            String colunaData,
+            ConversorLinha<T> conversor,
+            Function<T, String> extratorId
+    ) throws IOException {
+        BufferedReader leitor = reader instanceof BufferedReader br ? br : new BufferedReader(reader);
+
+        String cabecalho = leitor.readLine();
+        if (cabecalho != null) {
+            cabecalho = removerBom(cabecalho); // o BOM só pode aparecer no início do arquivo
+        }
+        int numeroLinha = 1;
+        while (cabecalho != null && cabecalho.isBlank()) {
+            cabecalho = leitor.readLine();
+            numeroLinha++;
+        }
+        if (cabecalho == null) {
+            throw new ArquivoInvalidoException(origem, numeroLinha, "arquivo vazio, cabeçalho não encontrado.");
+        }
+
+        String separador = cabecalho.contains(";") ? ";" : ",";
+        Map<String, Integer> colunas = mapearColunas(cabecalho, separador, origem, numeroLinha);
+        for (String obrigatoria : List.of(COLUNA_ID, COLUNA_VALOR, COLUNA_MEIO, colunaData, COLUNA_IDENTIFICADOR)) {
+            if (!colunas.containsKey(obrigatoria)) {
+                throw new ArquivoInvalidoException(origem, numeroLinha,
+                        "coluna obrigatória '" + obrigatoria + "' ausente no cabeçalho.");
+            }
+        }
+
+        List<T> registros = new ArrayList<>();
+        Set<String> idsVistos = new HashSet<>();
+        String conteudo;
+        while ((conteudo = leitor.readLine()) != null) {
+            numeroLinha++;
+            if (conteudo.isBlank()) {
+                continue;
+            }
+            String[] campos = conteudo.split(Pattern.quote(separador), -1);
+            if (campos.length != colunas.size()) {
+                throw new ArquivoInvalidoException(origem, numeroLinha,
+                        "esperado " + colunas.size() + " campos, encontrado " + campos.length + ".");
+            }
+
+            Linha linha = new Linha(campos, colunas, separador, origem, numeroLinha);
+            T registro;
+            try {
+                registro = conversor.converter(linha);
+            } catch (ValidacaoConciliacaoException e) {
+                throw new ArquivoInvalidoException(origem, numeroLinha, e.getMessage());
+            }
+
+            String id = extratorId.apply(registro);
+            if (!idsVistos.add(id)) {
+                throw new ArquivoInvalidoException(origem, numeroLinha, "id '" + id + "' repetido no arquivo.");
+            }
+            registros.add(registro);
+        }
+        return registros;
+    }
+
+    private Map<String, Integer> mapearColunas(String cabecalho, String separador, String origem, int numeroLinha) {
+        String[] nomes = cabecalho.split(Pattern.quote(separador), -1);
+        Map<String, Integer> colunas = new HashMap<>();
+        for (int i = 0; i < nomes.length; i++) {
+            String nome = nomes[i].trim().toLowerCase(Locale.ROOT);
+            if (colunas.put(nome, i) != null) {
+                throw new ArquivoInvalidoException(origem, numeroLinha, "coluna '" + nome + "' repetida no cabeçalho.");
+            }
+        }
+        return colunas;
+    }
+
+    private static String removerBom(String texto) {
+        return texto.startsWith("﻿") ? texto.substring(1) : texto;
+    }
+
+    @FunctionalInterface
+    private interface ConversorLinha<T> {
+        T converter(Linha linha);
+    }
+
+    private record Linha(String[] campos, Map<String, Integer> colunas, String separador, String origem, int numero) {
+
+        String texto(String coluna) {
+            return campos[colunas.get(coluna)].trim();
+        }
+
+        BigDecimal valor(String coluna) {
+            String bruto = texto(coluna);
+            if (bruto.isEmpty()) {
+                return null; // o construtor do domínio reporta o campo nulo
+            }
+            String normalizado = bruto;
+            if (";".equals(separador) && bruto.contains(",")) {
+                String semSinal = bruto.startsWith("-") ? bruto.substring(1) : bruto;
+                if (!VALOR_BR.matcher(semSinal).matches()) {
+                    throw erro("valor inválido '" + bruto + "'.");
+                }
+                normalizado = bruto.replace(".", "").replace(',', '.');
+            }
+            try {
+                return new BigDecimal(normalizado);
+            } catch (NumberFormatException e) {
+                throw erro("valor inválido '" + bruto + "'.");
+            }
+        }
+
+        MeioPagamento meio(String coluna) {
+            String bruto = texto(coluna);
+            if (bruto.isEmpty()) {
+                return null;
+            }
+            try {
+                return MeioPagamento.valueOf(bruto.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw erro("meio de pagamento inválido '" + bruto + "' (use PIX ou BOLETO).");
+            }
+        }
+
+        LocalDate data(String coluna) {
+            String bruto = texto(coluna);
+            if (bruto.isEmpty()) {
+                return null;
+            }
+            try {
+                return bruto.contains("/") ? LocalDate.parse(bruto, DATA_BR) : LocalDate.parse(bruto);
+            } catch (DateTimeParseException e) {
+                throw erro("data inválida '" + bruto + "' na coluna '" + coluna + "' (use aaaa-mm-dd ou dd/mm/aaaa).");
+            }
+        }
+
+        private ArquivoInvalidoException erro(String mensagem) {
+            return new ArquivoInvalidoException(origem, numero, mensagem);
+        }
+    }
+}

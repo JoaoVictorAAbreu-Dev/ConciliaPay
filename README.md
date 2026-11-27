@@ -7,6 +7,9 @@ Motor de conciliação de pagamentos em Java 21 (biblioteca pura com Maven e JUn
 - `br.com.conciliador.dominio`: modelos imutáveis (`Cobranca`, `Transacao`, `MeioPagamento`, `ChaveConciliacao`, `Conciliada`, `Divergente`, `Orfa`, `Pendente`, `ResultadoConciliacao`).
 - `br.com.conciliador.validacao`: validação centralizada (`ValidadorConciliacao`, `ValidacaoConciliacaoException`).
 - `br.com.conciliador.servico`: motor de conciliação (`MotorConciliacao`).
+- `br.com.conciliador.arquivo`: leitura de CSV (`LeitorCsv`) e relatórios (`RelatorioConciliacao`).
+- `br.com.conciliador.cli`: linha de comando (`ConciliaPayCli`).
+- `exemplos/`: arquivos CSV de exemplo para testar a linha de comando.
 
 ## Regras Implementadas
 
@@ -25,7 +28,46 @@ Na pasta `conciliador-pagamentos`:
 mvn test
 ```
 
-## Exemplo de Uso
+## Uso pela Linha de Comando
+
+Gere o jar e rode passando o arquivo de cobranças e o extrato:
+
+```bash
+mvn package
+java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar exemplos/cobrancas.csv exemplos/extrato.csv --saida resultado.csv
+```
+
+O resumo sai no terminal:
+
+```text
+=== Resultado da conciliação ===
+Conciliadas:    3   recebido R$ 1.490,80 (1 em atraso)
+Divergentes:    1   diferença líquida R$ -10,00
+Órfãs:          1   recebido sem cobrança R$ 75,00
+Pendentes:      2   a receber R$ 365,00
+...
+```
+
+Com `--saida` (ou `-o`), todas as linhas classificadas são gravadas em CSV, com as colunas
+`status;id_cobranca;id_transacao;meio;identificador;valor_esperado;valor_recebido;diferenca;data_vencimento;data_pagamento;pago_atrasado`.
+
+Códigos de saída: `0` sucesso, `1` erro de leitura/validação de arquivo, `2` argumentos inválidos.
+
+### Formato dos arquivos de entrada
+
+| Arquivo   | Colunas obrigatórias                                  |
+|-----------|-------------------------------------------------------|
+| Cobranças | `id`, `valor`, `meio`, `data_vencimento`, `identificador` |
+| Extrato   | `id`, `valor`, `meio`, `data_pagamento`, `identificador`  |
+
+- A primeira linha é o cabeçalho; as colunas podem estar em qualquer ordem.
+- Separador `;` ou `,` (detectado pelo cabeçalho). Codificação UTF-8 (BOM aceito).
+- Valor com ponto (`1234.56`) ou, com separador `;`, no formato brasileiro (`1.234,56`).
+- Data em `aaaa-mm-dd` ou `dd/mm/aaaa`. Meio `PIX` ou `BOLETO`.
+- Linhas em branco são ignoradas. Campos com aspas não são suportados.
+- Erros indicam arquivo e linha (ex.: `extrato.csv, linha 3: valor inválido 'abc'.`), e IDs repetidos no mesmo arquivo são rejeitados.
+
+## Exemplo de Uso como Biblioteca
 
 ```java
 import br.com.conciliador.dominio.Cobranca;
