@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
-import { ErroApi, trocarSenha } from '../api';
-import { useIcones } from '../icones';
-import { useSessao } from '../sessao';
-import { useTema } from '../tema';
+import { ErroApi, trocarSenha } from '../lib/api';
+import { useIcones } from '../lib/icones';
+import { useSessao } from '../contextos/sessao';
+import { useTema } from '../contextos/tema';
 import { Icone } from './basicos';
 import { Campo, Dialogo } from './Dialogo';
 

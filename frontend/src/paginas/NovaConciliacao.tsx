@@ -7,11 +7,11 @@ import {
   validarArquivo,
   type ErroArquivo,
   type TipoArquivo,
-} from '../api';
+} from '../lib/api';
 import { Botao, Icone } from '../componentes/basicos';
 import { Campo } from '../componentes/Dialogo';
-import { useIcones } from '../icones';
-import { toleranciaParaCampo } from './Configuracoes';
+import { useIcones } from '../lib/icones';
+import { toleranciaParaCampo } from '../lib/formatacao';
 
 /**
  * Texto do CSV: UTF-8 quando válido; senão Windows-1252, a codificação do "CSV (separado por vírgulas)"

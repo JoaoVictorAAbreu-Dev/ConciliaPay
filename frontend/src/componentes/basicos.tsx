@@ -1,8 +1,8 @@
 import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import type { Meio, Status } from '../api';
-import { identificadorCurto } from '../formatacao';
-import { useIcones } from '../icones';
+import type { Meio, Status } from '../lib/api';
+import { identificadorCurto } from '../lib/formatacao';
+import { useIcones } from '../lib/icones';
 
 /** Ícone decorativo exportado do Figma, no tamanho original do arquivo. */
 export function Icone({ src, tamanho }: { src: string; tamanho: number }) {

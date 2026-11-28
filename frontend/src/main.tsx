@@ -6,17 +6,25 @@ import { Historico } from './paginas/Historico';
 import { NovaConciliacao } from './paginas/NovaConciliacao';
 import { Configuracoes } from './paginas/Configuracoes';
 import { Entrar } from './paginas/Entrar';
-import { Resultado } from './paginas/Resultado';
-import { ProvedorSessao } from './sessao';
-import { ProvedorTema } from './tema';
+import { Resultado } from './paginas/resultado/Resultado';
+import { ProvedorSessao } from './contextos/sessao';
+import { ProvedorTema } from './contextos/tema';
 // Fonte Inter servida pelo próprio app: nenhuma requisição para fora (Google Fonts) e CSP sem exceções.
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
-import './styles/tokens.css';
-import './styles/app.css';
-import './styles/conta.css';
+// Estilos em ordem de cascata: tokens, base, estrutura, componentes, telas e, por último, telas menores.
+import './estilos/tokens.css';
+import './estilos/base.css';
+import './estilos/layout.css';
+import './estilos/componentes.css';
+import './estilos/paginas/entrar.css';
+import './estilos/paginas/nova-conciliacao.css';
+import './estilos/paginas/resultado.css';
+import './estilos/paginas/historico.css';
+import './estilos/paginas/configuracoes.css';
+import './estilos/responsivo.css';
 
 const rotas = createBrowserRouter([
   { path: '/entrar', element: <Entrar /> },

@@ -1,0 +1,87 @@
+/*
+ * Configurações: tolerância padrão e usuários (não existe no Figma).
+ */
+
+.secao-config {
+  margin-top: 31px;
+  padding: 23px;
+}
+
+.secao-config__topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.secao-config h2 {
+  color: var(--texto-primario);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.secao-config__descricao {
+  margin-top: 2px;
+  color: var(--texto-secundario);
+  font-size: 12px;
+}
+
+.form-tolerancia {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.form-tolerancia .campo {
+  width: 240px;
+}
+
+/* Alinha o botão com a caixa do campo (abaixo do rótulo de 11px + 6px de espaço). */
+.form-tolerancia .botao {
+  margin-top: 21px;
+}
+
+.tabela-usuarios {
+  width: 100%;
+  margin-top: 20px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.tabela-usuarios th {
+  height: 40px;
+  padding: 0 12px;
+  background: var(--fundo-cabecalho-tabela);
+  color: var(--texto-secundario);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.tabela-usuarios td {
+  height: 56px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--fundo-elevado);
+  color: var(--texto-primario);
+}
+
+.tabela-usuarios td.secundario {
+  color: var(--texto-secundario);
+}
+
+.tabela-usuarios__acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.tabela-usuarios__acoes .botao {
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.tabela-usuarios-rolagem {
+  overflow-x: auto;
+}

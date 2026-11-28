@@ -1,0 +1,356 @@
+/*
+ * Componentes reutilizados: botões, selos, meio de pagamento, cartões, cabeçalhos de página,
+ * campos de formulário, diálogos e estados de carregamento/erro.
+ */
+
+/* ---------- botão */
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 184px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.botao:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.botao--primario {
+  background: var(--marca-primaria);
+  color: var(--texto-inverso);
+}
+
+.botao--primario:not(:disabled):hover {
+  background: var(--marca-primaria-hover);
+}
+
+.botao--secundario {
+  background: var(--fundo-superficie);
+  border-color: var(--borda-sutil);
+  color: var(--texto-botao-secundario);
+}
+
+.botao--secundario:not(:disabled):hover {
+  background: var(--fundo-pagina);
+}
+
+.botao--terciario {
+  background: transparent;
+  color: var(--marca-primaria);
+}
+
+.botao--terciario:not(:disabled):hover {
+  background: var(--marca-suave);
+}
+
+.botao--icone {
+  min-width: 40px;
+  width: 40px;
+  padding: 0;
+  font-size: 20px;
+  line-height: normal;
+}
+
+/* ---------- selo de status */
+.selo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.selo--conciliada {
+  background: var(--status-conciliada-fundo);
+  color: var(--status-conciliada);
+}
+
+.selo--divergente {
+  background: var(--status-atraso-fundo);
+  color: var(--status-atraso);
+}
+
+.selo--atraso {
+  background: var(--status-aviso-fundo);
+  color: var(--status-aviso);
+}
+
+.selo--orfa {
+  background: var(--status-orfa-fundo);
+  color: var(--status-orfa);
+}
+
+.selo--pendente {
+  background: var(--fundo-sutil);
+  color: var(--status-pendente);
+}
+
+/* ---------- meio de pagamento */
+.meio {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--texto-primario);
+}
+
+.meio--pix {
+  gap: 4px;
+}
+
+.meio--boleto {
+  gap: 6px;
+}
+
+.icone-pix {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.icone-boleto {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.icone-boleto span {
+  position: absolute;
+  top: 2px;
+  height: 10px;
+  border-radius: 0.25px;
+  background: var(--texto-secundario);
+}
+
+/* ---------- identificador com dica */
+.identificador {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  color: var(--texto-secundario);
+  outline-offset: 1px;
+}
+
+.identificador__dica {
+  position: fixed; /* fora do scroll da tabela, para não ser cortada */
+  z-index: 40;
+  width: 410px;
+  max-width: calc(100vw - 32px);
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--dica-fundo);
+  color: var(--dica-texto);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms ease;
+}
+
+.identificador__dica--visivel {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ---------- cartão base */
+.cartao {
+  background: var(--fundo-superficie);
+  border: 1px solid var(--borda-padrao);
+  border-radius: 12px;
+}
+
+/* ---------- cabeçalho de página */
+.cabecalho-pagina {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+}
+
+.cabecalho-pagina__titulo {
+  color: var(--texto-primario);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cabecalho-pagina__titulo--menor {
+  font-size: 28px;
+}
+
+.cabecalho-pagina__acoes {
+  display: flex;
+  gap: 8px;
+}
+
+.cabecalho-pagina__acoes .botao--secundario {
+  min-width: 160px;
+}
+
+.subtitulo-pagina {
+  margin-top: 12px;
+  color: var(--texto-terciario);
+  font-size: 14px;
+  line-height: normal;
+}
+
+.nota-rodape {
+  color: var(--texto-terciario);
+  font-size: 11px;
+}
+
+/* ---------- campos de formulário */
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.campo__rotulo {
+  color: var(--texto-secundario);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.campo input,
+.campo select {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--borda-busca);
+  border-radius: 8px;
+  background: var(--fundo-pagina);
+  color: var(--texto-primario);
+  font-size: 13px;
+}
+
+.campo input:focus-visible,
+.campo select:focus-visible {
+  outline: 2px solid var(--marca-primaria);
+  outline-offset: 0;
+  border-color: var(--marca-primaria);
+}
+
+.campo input:disabled {
+  opacity: 0.6;
+}
+
+.campo__ajuda {
+  color: var(--texto-secundario);
+  font-size: 11px;
+}
+
+.mensagem-erro {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--status-erro-fundo);
+  color: var(--status-divergente);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.mensagem-sucesso {
+  color: var(--status-conciliada);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---------- sobreposição (painel de detalhe e diálogos) */
+.sobreposicao {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--fundo-sobreposicao);
+  animation: aparecer 160ms ease;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sobreposicao {
+    animation: none;
+  }
+}
+
+/* ---------- diálogo */
+.dialogo {
+  position: fixed;
+  z-index: 60;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--fundo-superficie);
+  box-shadow: var(--sombra-painel);
+  transform: translate(-50%, -50%);
+}
+
+.dialogo__titulo {
+  color: var(--texto-primario);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.dialogo__descricao {
+  margin-top: -8px;
+  color: var(--texto-secundario);
+  font-size: 13px;
+}
+
+.dialogo__campos {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialogo__acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.dialogo__acoes .botao {
+  min-width: 120px;
+}
+
+/* ---------- estados de carregamento e erro */
+.carregando,
+.falha {
+  padding: 64px 0;
+  color: var(--texto-secundario);
+  text-align: center;
+}
+
+.falha .botao {
+  margin-top: 16px;
+}

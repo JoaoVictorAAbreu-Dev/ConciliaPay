@@ -1,7 +1,8 @@
 package br.com.conciliador;
 
+import br.com.conciliador.web.conta.AdminUsuarios;
+
 import br.com.conciliador.cli.ConciliaPayCli;
-import br.com.conciliador.web.AdminUsuarios;
 import br.com.conciliador.web.ServidorWeb;
 
 import java.util.Arrays;

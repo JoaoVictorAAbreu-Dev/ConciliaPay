@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ErroApi, listarConciliacoes, type ConciliacaoResumida } from '../api';
+import { ErroApi, listarConciliacoes, type ConciliacaoResumida } from '../lib/api';
 import { BotaoLink, Icone, Selo } from '../componentes/basicos';
-import { data, hora, mesAno, plural } from '../formatacao';
-import { useIcones } from '../icones';
+import { data, hora, mesAno, plural } from '../lib/formatacao';
+import { useIcones } from '../lib/icones';
 
 export function Historico() {
   const icones = useIcones();

@@ -1,5 +1,7 @@
 package br.com.conciliador.web;
 
+import br.com.conciliador.web.infra.ArquivosPrivados;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;

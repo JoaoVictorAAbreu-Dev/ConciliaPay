@@ -8,15 +8,11 @@ import {
   salvarConfiguracoes,
   type Papel,
   type Usuario,
-} from '../api';
+} from '../lib/api';
 import { Botao, Selo } from '../componentes/basicos';
 import { Campo, Dialogo } from '../componentes/Dialogo';
-import { useSessao } from '../sessao';
-
-/** "0.05" → "0,05" para exibir no campo. */
-export function toleranciaParaCampo(valor: string) {
-  return valor.replace('.', ',');
-}
+import { useSessao } from '../contextos/sessao';
+import { toleranciaParaCampo } from '../lib/formatacao';
 
 function mensagem(e: unknown, padrao: string) {
   return e instanceof ErroApi ? e.message : padrao;

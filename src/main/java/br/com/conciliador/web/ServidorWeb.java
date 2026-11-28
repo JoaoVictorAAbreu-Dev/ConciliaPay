@@ -1,5 +1,18 @@
 package br.com.conciliador.web;
 
+import br.com.conciliador.web.conta.LimiteTentativas;
+import br.com.conciliador.web.conta.RepositorioUsuarios;
+import br.com.conciliador.web.conta.RotasConta;
+import br.com.conciliador.web.conta.Sessoes;
+import br.com.conciliador.web.conta.Usuario;
+import br.com.conciliador.web.historico.ConciliacaoRegistrada;
+import br.com.conciliador.web.historico.RepositorioConciliacoes;
+import br.com.conciliador.web.historico.ResumoConciliacao;
+import br.com.conciliador.web.infra.ArquivosPrivados;
+import br.com.conciliador.web.infra.Auditoria;
+import br.com.conciliador.web.infra.FonteEstatica;
+import br.com.conciliador.web.infra.Http;
+
 import br.com.conciliador.arquivo.ArquivoInvalidoException;
 import br.com.conciliador.arquivo.LeitorCsv;
 import br.com.conciliador.arquivo.RelatorioConciliacao;

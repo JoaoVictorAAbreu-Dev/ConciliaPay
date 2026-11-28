@@ -1,0 +1,56 @@
+/*
+ * Tela de login (não existe no Figma; segue os tokens das outras telas).
+ */
+
+.entrar {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px 16px;
+  background: var(--fundo-pagina);
+}
+
+.entrar__cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 400px;
+  padding: 31px;
+  box-shadow: var(--sombra-card-envio);
+}
+
+.entrar__marca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--texto-primario);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.38px;
+}
+
+.entrar__titulo {
+  margin-top: 16px;
+  color: var(--texto-primario);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.entrar__subtitulo {
+  margin-top: -8px;
+  color: var(--texto-secundario);
+  font-size: 13px;
+}
+
+.entrar__botao {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.entrar__ajuda {
+  color: var(--texto-secundario);
+  font-size: 11px;
+  text-align: center;
+}

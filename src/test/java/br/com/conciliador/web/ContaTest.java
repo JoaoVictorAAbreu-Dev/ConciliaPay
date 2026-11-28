@@ -1,5 +1,9 @@
 package br.com.conciliador.web;
 
+import br.com.conciliador.web.conta.LimiteTentativas;
+import br.com.conciliador.web.conta.Senhas;
+import br.com.conciliador.web.conta.Usuario;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

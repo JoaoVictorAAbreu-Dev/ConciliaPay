@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { ErroApi } from '../api';
+import { ErroApi } from '../lib/api';
 import { Botao, Icone } from '../componentes/basicos';
-import { useIcones } from '../icones';
-import { destinoSeguro, useSessao } from '../sessao';
+import { useIcones } from '../lib/icones';
+import { destinoSeguro, useSessao } from '../contextos/sessao';
 
 /** Tela de login. Não existe no Figma: segue os tokens e componentes das outras telas. */
 export function Entrar() {

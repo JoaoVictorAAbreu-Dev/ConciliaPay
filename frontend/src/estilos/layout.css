@@ -1,0 +1,243 @@
+/*
+ * Estrutura das telas logadas: grade, barra lateral, barra superior e menu da conta.
+ */
+
+.app {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--fundo-pagina);
+}
+
+.app__coluna {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app__conteudo {
+  padding: 32px 32px 48px;
+}
+
+/* ---------- barra lateral */
+.barra-lateral {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 28px 16px 24px;
+  background: var(--fundo-superficie);
+  border-right: 1px solid var(--borda-padrao);
+}
+
+.barra-lateral__marca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  color: var(--texto-primario);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.38px;
+}
+
+.barra-lateral__secao {
+  margin: 38px 0 14px 8px;
+  color: var(--texto-terciario);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.barra-lateral__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 176px;
+  height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fundo-superficie);
+  color: var(--texto-terciario);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-nav:hover {
+  background: var(--fundo-pagina);
+}
+
+.item-nav[aria-current='page'] {
+  background: var(--marca-suave);
+  color: var(--marca-primaria);
+  font-weight: 600;
+}
+
+.item-nav[aria-disabled='true'] {
+  cursor: default;
+}
+
+.item-nav[aria-disabled='true']:hover {
+  background: var(--fundo-superficie);
+}
+
+.barra-lateral__rodape {
+  margin-top: auto;
+  padding-left: 8px;
+  color: var(--texto-terciario);
+  font-size: 11px;
+}
+
+/* ---------- barra superior */
+.barra-superior {
+  display: flex;
+  align-items: center;
+  height: 72px;
+  padding: 0 31px 0 32px;
+  background: var(--fundo-superficie);
+  border-bottom: 1px solid var(--borda-padrao);
+}
+
+.migalhas {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--texto-terciario);
+}
+
+.migalhas__atual {
+  color: var(--texto-primario);
+  font-weight: 500;
+}
+
+.barra-superior__acoes {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.botao-tema {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 8px;
+  background: var(--fundo-superficie);
+  cursor: pointer;
+}
+
+:root[data-tema='escuro'] .botao-tema {
+  border-color: var(--borda-sutil);
+}
+
+.botao-tema:hover {
+  background: var(--fundo-pagina);
+}
+
+.barra-superior__separador {
+  width: 1px;
+  height: 26px;
+  margin: 0 18px 0 14px;
+  background: var(--borda-padrao);
+}
+
+.conta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 11px;
+}
+
+.conta__nome {
+  min-width: 119px;
+}
+
+.conta__nome strong {
+  display: block;
+  color: var(--texto-primario);
+  font-weight: 600;
+}
+
+.conta__nome span {
+  color: var(--texto-terciario);
+}
+
+/* ---------- menu da conta */
+.conta {
+  position: relative;
+}
+
+.conta__nome {
+  display: block;
+}
+
+.conta__botao {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 48px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conta__botao:hover,
+.conta__botao[aria-expanded='true'] {
+  background: var(--fundo-pagina);
+}
+
+.menu-conta {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 220px;
+  padding: 8px;
+  border: 1px solid var(--borda-padrao);
+  border-radius: 12px;
+  background: var(--fundo-superficie);
+  box-shadow: 0 8px 24px rgba(5, 10, 26, 0.12);
+}
+
+.menu-conta__email {
+  padding: 8px 8px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--borda-padrao);
+  color: var(--texto-secundario);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.menu-conta__item {
+  display: block;
+  width: 100%;
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--texto-primario);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-conta__item:hover {
+  background: var(--marca-suave);
+  color: var(--marca-primaria);
+}

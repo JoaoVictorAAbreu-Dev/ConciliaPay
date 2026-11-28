@@ -1,5 +1,10 @@
 package br.com.conciliador.web;
 
+import br.com.conciliador.web.conta.RepositorioUsuarios;
+import br.com.conciliador.web.conta.RotasConta;
+import br.com.conciliador.web.conta.Senhas;
+import br.com.conciliador.web.conta.Usuario;
+
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -17,10 +22,6 @@ import java.util.stream.Collectors;
 final class ClienteTeste {
 
     static final String SENHA = "senha-de-teste-123";
-
-    static {
-        Senhas.iteracoes = 1_000; // rápido nos testes; o formato guarda as iterações usadas
-    }
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final ServidorWeb servidor;

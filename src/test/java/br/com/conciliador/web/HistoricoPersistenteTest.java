@@ -1,5 +1,7 @@
 package br.com.conciliador.web;
 
+import br.com.conciliador.web.conta.Usuario;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
