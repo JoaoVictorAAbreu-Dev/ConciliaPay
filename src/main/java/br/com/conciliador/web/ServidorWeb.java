@@ -67,6 +67,18 @@ public final class ServidorWeb {
     static final int TAMANHO_MAXIMO_ARQUIVO = 10 * 1024 * 1024;
 
     private static final Set<String> METODOS_SEGUROS = Set.of("GET", "HEAD", "OPTIONS");
+
+    /**
+     * Só recursos do próprio servidor (o frontend não carrega nada de fora, nem a fonte). Imagens também
+     * aceitam {@code data:}, porque o Vite embute os ícones pequenos assim.
+     */
+    static final String POLITICA_DE_CONTEUDO = String.join("; ",
+            "default-src 'self'",
+            "img-src 'self' data:",
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'self'",
+            "frame-ancestors 'none'");
     private static final SecureRandom ALEATORIO = new SecureRandom();
     private static final Map<String, String> TIPOS_CONTEUDO = Map.of(
             "html", "text/html; charset=utf-8",
@@ -118,6 +130,7 @@ public final class ServidorWeb {
         Path dados = opcoes.dados() == null ? null : opcoes.dados().toAbsolutePath().normalize();
         if (dados != null) {
             ArquivosPrivados.criarPasta(dados);
+            ArquivosPrivados.restringir(dados, "rwx------"); // também se a pasta já existia com permissões abertas
             RepositorioConciliacoes.migrarLayoutAntigo(dados, dados.resolve("conciliacoes"));
         }
         this.repositorio = dados == null ? null : new RepositorioConciliacoes(dados.resolve("conciliacoes"));
@@ -184,6 +197,7 @@ public final class ServidorWeb {
         // Sem try-with-resources: os catch precisam responder antes de a troca ser fechada.
         try {
             String caminho = troca.getRequestURI().getPath();
+            adicionarCabecalhosDeSeguranca(troca, caminho);
             if (caminho.startsWith("/api/")) {
                 atenderApi(troca, caminho);
             } else {
@@ -196,6 +210,19 @@ public final class ServidorWeb {
             Http.responderJson(troca, 500, Map.of("erro", Map.of("mensagem", "Erro inesperado no servidor.")));
         } finally {
             troca.close();
+        }
+    }
+
+    private static void adicionarCabecalhosDeSeguranca(HttpExchange troca, String caminho) {
+        var cabecalhos = troca.getResponseHeaders();
+        cabecalhos.set("Content-Security-Policy", POLITICA_DE_CONTEUDO);
+        cabecalhos.set("X-Content-Type-Options", "nosniff");
+        cabecalhos.set("X-Frame-Options", "DENY");
+        cabecalhos.set("Referrer-Policy", "no-referrer");
+        cabecalhos.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+        if (caminho.startsWith("/api/")) {
+            // Dados financeiros: nada de cache no navegador nem em proxies.
+            cabecalhos.set("Cache-Control", "no-store");
         }
     }
 

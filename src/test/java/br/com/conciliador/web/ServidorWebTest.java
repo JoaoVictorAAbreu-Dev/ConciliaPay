@@ -122,6 +122,18 @@ class ServidorWebTest {
     }
 
     @Test
+    void respostasLevamCabecalhosDeSeguranca() throws Exception {
+        for (HttpResponse<String> resposta : java.util.List.of(cliente.get("/api/conciliacoes"), cliente.get("/historico"))) {
+            var cabecalhos = resposta.headers();
+            assertEquals(ServidorWeb.POLITICA_DE_CONTEUDO, cabecalhos.firstValue("Content-Security-Policy").orElse(""));
+            assertEquals("nosniff", cabecalhos.firstValue("X-Content-Type-Options").orElse(""));
+            assertEquals("DENY", cabecalhos.firstValue("X-Frame-Options").orElse(""));
+            assertEquals("no-referrer", cabecalhos.firstValue("Referrer-Policy").orElse(""));
+        }
+        assertEquals("no-store", cliente.get("/api/conciliacoes").headers().firstValue("Cache-Control").orElse(""));
+    }
+
+    @Test
     void conciliacaoInexistenteResponde404() throws Exception {
         assertEquals(404, cliente.get("/api/conciliacoes/naoexiste").statusCode());
     }
