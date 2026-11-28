@@ -3,9 +3,11 @@
 Conciliação de pagamentos **Pix** e **boleto**: cruza as cobranças que a empresa espera receber com o extrato
 do banco e mostra o que foi pago, o que veio diferente, o que entrou sem cobrança e o que ainda está pendente.
 
+[![CI](https://github.com/JoaoVictorAAbreu-Dev/ConciliaPay/actions/workflows/ci.yml/badge.svg)](https://github.com/JoaoVictorAAbreu-Dev/ConciliaPay/actions/workflows/ci.yml)
 ![Java 21](https://img.shields.io/badge/Java-21-b07219)
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed)
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
 
 ![Tela de resultado da conciliação](docs/imagens/resultado.png)
 
@@ -40,15 +42,15 @@ Requer Java 21+ e Maven (o Node é baixado pelo próprio build).
 
 ```bash
 mvn package
-java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar usuarios criar \
+java -jar target/conciliapay.jar usuarios criar \
   --email voce@empresa.com --nome "Seu nome" --admin
-java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar servidor
+java -jar target/conciliapay.jar servidor
 ```
 
 Abra http://localhost:8080. Para conciliar sem a interface:
 
 ```bash
-java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar exemplos/cobrancas.csv exemplos/extrato.csv
+java -jar target/conciliapay.jar exemplos/cobrancas.csv exemplos/extrato.csv
 ```
 
 ## Documentação
@@ -96,7 +98,7 @@ java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar exemplos/cobrancas.cs
 | --- | --- |
 | Motor e servidor | Java 21, servidor HTTP do JDK, sem dependências em produção |
 | Interface | React 18, TypeScript, Vite, React Router |
-| Testes | JUnit 5 |
+| Testes | JUnit 5, Vitest |
 | Implantação | Docker, Docker Compose, Caddy |
 
 ## Testes
@@ -104,4 +106,9 @@ java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar exemplos/cobrancas.cs
 ```bash
 mvn test                          # todos os testes (inclui o build da interface)
 mvn test -Dpular.frontend=true    # só o Java, mais rápido
+cd frontend && npm test           # testes da interface (Vitest)
 ```
+
+## Licença
+
+[MIT](LICENSE)

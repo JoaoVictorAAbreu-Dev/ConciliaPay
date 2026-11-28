@@ -15,10 +15,10 @@ Precisa de Java 21+ e Maven. O `mvn package` baixa o Node, compila a interface e
 mvn package
 
 # primeiro administrador (a senha é digitada no terminal, sem aparecer)
-java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar usuarios criar \
+java -jar target/conciliapay.jar usuarios criar \
   --email voce@empresa.com --nome "Seu nome" --admin
 
-java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar servidor
+java -jar target/conciliapay.jar servidor
 # abra http://localhost:8080
 ```
 

@@ -215,7 +215,7 @@ public final class ServidorWeb {
         } catch (Exception e) {
             // sem acesso à origem da classe: usa o caminho padrão do build
         }
-        return "target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar";
+        return "target/conciliapay.jar";
     }
 
     public void iniciar() {

@@ -18,7 +18,7 @@ RUN groupadd --system conciliapay \
  && chown conciliapay:conciliapay /dados \
  && chmod 700 /dados
 WORKDIR /app
-COPY --from=build /app/target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar /app/conciliapay.jar
+COPY --from=build /app/target/conciliapay.jar /app/conciliapay.jar
 
 ENV TZ=America/Sao_Paulo \
     PORT=8080 \

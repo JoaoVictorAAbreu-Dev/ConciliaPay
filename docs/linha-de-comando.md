@@ -5,7 +5,7 @@
 Com o jar gerado (`mvn package`), passe o arquivo de cobranças e o extrato:
 
 ```bash
-JAR=target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar
+JAR=target/conciliapay.jar
 
 java -jar $JAR exemplos/cobrancas.csv exemplos/extrato.csv
 

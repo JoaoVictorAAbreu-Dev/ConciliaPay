@@ -6,7 +6,7 @@
 
     <groupId>br.com.conciliador</groupId>
     <artifactId>conciliador-pagamentos</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <packaging>jar</packaging>
 
     <name>Conciliador de Pagamentos</name>
@@ -34,6 +34,8 @@
     </dependencies>
 
     <build>
+        <!-- Jar gerado como target/conciliapay.jar -->
+        <finalName>conciliapay</finalName>
         <plugins>
             <!-- Compila a interface (frontend/) com um Node baixado em target/node. -->
             <plugin>
