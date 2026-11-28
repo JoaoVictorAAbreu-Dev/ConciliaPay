@@ -9,6 +9,8 @@ Motor de conciliação de pagamentos em Java 21 (biblioteca pura com Maven e JUn
 - `br.com.conciliador.servico`: motor de conciliação (`MotorConciliacao`).
 - `br.com.conciliador.arquivo`: leitura de CSV (`LeitorCsv`) e relatórios (`RelatorioConciliacao`).
 - `br.com.conciliador.cli`: linha de comando (`ConciliaPayCli`).
+- `br.com.conciliador.web`: servidor HTTP da interface web (`ServidorWeb`), sem dependências externas.
+- `frontend/`: interface web em React + TypeScript (Vite), implementada a partir do design do Figma.
 - `exemplos/`: arquivos CSV de exemplo para testar a linha de comando.
 
 ## Regras de Negócio
@@ -111,6 +113,38 @@ Códigos de saída: `0` sucesso, `1` erro de leitura/validação de arquivo, `2`
 - Data em `aaaa-mm-dd` ou `dd/mm/aaaa`. Meio `PIX` ou `BOLETO`.
 - Linhas em branco são ignoradas. Campos entre aspas não são suportados e geram erro.
 - Erros indicam arquivo e linha (ex.: `extrato.csv, linha 3: valor inválido 'abc'.`), e IDs repetidos no mesmo arquivo são rejeitados.
+
+## Interface Web
+
+A interface (telas de envio, resultado, detalhe do lançamento, histórico e tema escuro) fica em `frontend/`
+e conversa com o `ServidorWeb`, que usa o mesmo `MotorConciliacao` da linha de comando.
+
+Para usar (Java 21+ e Node 18+):
+
+```bash
+cd frontend && npm install && npm run build && cd ..
+mvn package
+java -cp target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar br.com.conciliador.web.ServidorWeb
+# abra http://localhost:8080  (outra porta: PORT=9090 java -cp ...)
+```
+
+Para desenvolver o frontend com recarga automática, deixe o `ServidorWeb` rodando e, em outro terminal,
+rode `npm run dev` em `frontend/` (abre em http://localhost:5173 e repassa `/api` para a porta 8080).
+
+O histórico fica salvo em disco na pasta `dados/` (outra pasta: `CONCILIAPAY_DADOS=/caminho java -cp ...`).
+Cada conciliação é uma subpasta com os dois CSVs enviados e um `conciliacao.properties` com data, nomes dos
+arquivos, tolerância e data de referência. Ao iniciar, o servidor relê essas pastas e recalcula os resultados
+com o motor; para apagar uma conciliação do histórico, basta apagar a subpasta. A pasta `dados/` não vai para o git.
+
+API usada pela interface:
+
+| Rota | Descrição |
+| --- | --- |
+| `POST /api/arquivos/validar?tipo=cobrancas\|extrato&nome=...` | Valida um CSV (corpo) e conta os registros; erro 422 traz arquivo, linha e detalhe. |
+| `POST /api/conciliacoes` | Formulário com `cobrancas`, `extrato`, `nomeCobrancas`, `nomeExtrato` e, opcionais, `tolerancia` e `dataReferencia`. |
+| `GET /api/conciliacoes` | Histórico, mais recentes primeiro. |
+| `GET /api/conciliacoes/{id}` | Resultado completo (resumo e lançamentos). |
+| `GET /api/conciliacoes/{id}/csv` | Exportação CSV (mesmo formato do `--saida` da linha de comando). |
 
 ## Exemplo de Uso como Biblioteca
 

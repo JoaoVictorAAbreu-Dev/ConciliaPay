@@ -1,0 +1,117 @@
+/*
+ * Tokens do ConciliaPay, espelhando as variáveis do Figma (coleção "fundo/", "borda/", "texto/",
+ * "marca/" e "status/"). O tema escuro vem da tela "07 · Resultado escuro"; os tokens marcados com
+ * "derivado" não aparecem no tema escuro do Figma e foram escolhidos na mesma família de cor.
+ */
+:root,
+:root[data-tema='claro'] {
+  color-scheme: light;
+
+  --fundo-pagina: #f8fafc;
+  --fundo-superficie: #ffffff;
+  --fundo-sutil: #f1f5f9;
+  --fundo-elevado: #edf1f5;
+  --fundo-cabecalho-tabela: var(--fundo-sutil);
+  --fundo-envio-vazio: #fafcfd;
+  --fundo-linha-divergente: #fffcf5;
+  --fundo-sobreposicao: rgba(15, 23, 42, 0.4);
+
+  --borda-padrao: #e2e8f0;
+  --borda-forte: #cbd5e1;
+  --borda-sutil: #94a3b8;
+  --borda-busca: var(--borda-sutil);
+
+  --texto-primario: #0f172a;
+  --texto-secundario: #475569;
+  --texto-terciario: #475569;
+  --texto-inverso: #ffffff;
+  --texto-filtro: #475569;
+
+  --marca-primaria: #11705e;
+  --marca-primaria-hover: #0c5547;
+  --marca-suave: #eaf2ef;
+  --marca-contador: #eaf2ef;
+  --texto-dica: #0c5547;
+  --texto-botao-secundario: var(--marca-primaria);
+
+  --status-conciliada: #166534;
+  --status-conciliada-fundo: #f0fdf4;
+  --status-atraso: #92400e;
+  --status-atraso-fundo: #fffbeb;
+  --status-atraso-forte: #d97706;
+  --status-atraso-borda: #fde68a;
+  --status-aviso: #9a3412;
+  --status-aviso-fundo: #fff7ed;
+  --status-orfa: #5b21b6;
+  --status-orfa-fundo: #f5f3ff;
+  --status-pendente: #475569;
+  --status-divergente: #b91c1c;
+  --status-divergente-forte: #dc2626;
+  --status-erro-borda: #ef4444;
+  --status-erro-fundo: #fef2f2;
+  --status-erro-envio: #fff7f7;
+  --status-sucesso-circulo: #ecfdf3;
+
+  --dica-fundo: #0f172a;
+  --dica-texto: #ffffff;
+
+  --sombra-card: 0 2px 8px 0 rgba(5, 10, 26, 0.03);
+  --sombra-card-envio: 0 3px 10px 0 rgba(15, 23, 41, 0.03);
+  --sombra-painel: -8px 0 32px 0 rgba(8, 13, 26, 0.24);
+}
+
+:root[data-tema='escuro'] {
+  color-scheme: dark;
+
+  --fundo-pagina: #0b1220;
+  --fundo-superficie: #111a2e;
+  --fundo-sutil: #263247;
+  --fundo-elevado: #2b3850;
+  --fundo-cabecalho-tabela: var(--fundo-pagina);
+  --fundo-envio-vazio: #0b1220; /* derivado */
+  --fundo-linha-divergente: #28251f;
+  --fundo-sobreposicao: rgba(2, 6, 16, 0.6); /* derivado */
+
+  --borda-padrao: #293749;
+  --borda-forte: #53647d;
+  --borda-sutil: #64748b;
+  --borda-busca: var(--borda-forte);
+
+  --texto-primario: #f1f5f9;
+  --texto-secundario: #aebbd0;
+  --texto-terciario: #a5b4c7;
+  --texto-inverso: #0b1220;
+  --texto-filtro: #adbad1;
+
+  --marca-primaria: #6bd6c0;
+  --marca-primaria-hover: #8fe3d1; /* derivado */
+  --marca-suave: #153e3d;
+  --marca-contador: #245350;
+  --texto-dica: #6bd6c0; /* derivado */
+  --texto-botao-secundario: var(--texto-primario);
+
+  --status-conciliada: #86efac;
+  --status-conciliada-fundo: #14372b;
+  --status-atraso: #fcd34d;
+  --status-atraso-fundo: #3f301b;
+  --status-atraso-forte: #fcd34d;
+  --status-atraso-borda: #6b5121; /* derivado */
+  --status-aviso: #fdba74;
+  --status-aviso-fundo: #42291d;
+  --status-orfa: #c4b5fd;
+  --status-orfa-fundo: #302447;
+  --status-pendente: #a5b4c7;
+  --status-divergente: #fca5a5;
+  --status-divergente-forte: #f87171; /* derivado */
+  --status-erro-borda: #f87171; /* derivado */
+  --status-erro-fundo: #3b1d24; /* derivado */
+  --status-erro-envio: #1d1520; /* derivado */
+  --status-sucesso-circulo: #14372b; /* derivado */
+
+  --dica-fundo: #f1f5f9; /* derivado */
+  --dica-texto: #0b1220; /* derivado */
+
+  --sombra-card: 0 2px 8px 0 rgba(5, 10, 26, 0.12);
+  --sombra-card-envio: 0 3px 10px 0 rgba(5, 10, 26, 0.12);
+  --sombra-painel: -8px 0 32px 0 rgba(0, 0, 0, 0.45);
+}
