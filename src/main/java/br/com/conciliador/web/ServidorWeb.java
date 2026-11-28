@@ -76,7 +76,7 @@ public final class ServidorWeb {
     );
 
     private final HttpServer servidor;
-    private final Path diretorioEstatico;
+    private final FonteEstatica estatico;
     private final List<ConciliacaoRegistrada> historico = new CopyOnWriteArrayList<>();
     private final LeitorCsv leitor = new LeitorCsv();
     private final RepositorioConciliacoes repositorio;
@@ -88,11 +88,12 @@ public final class ServidorWeb {
 
     /**
      * @param porta             porta TCP (0 escolhe uma livre)
-     * @param diretorioEstatico pasta com o frontend compilado, ou {@code null} para servir só a API
+     * @param diretorioEstatico pasta com o frontend compilado, ou {@code null} para usar o frontend embutido
+     *                          no jar (se houver; senão, só a API)
      * @param diretorioDados    pasta onde as conciliações são salvas, ou {@code null} para manter só em memória
      */
     public ServidorWeb(int porta, Path diretorioEstatico, Path diretorioDados) throws IOException {
-        this.diretorioEstatico = diretorioEstatico == null ? null : diretorioEstatico.toAbsolutePath().normalize();
+        this.estatico = diretorioEstatico != null ? FonteEstatica.pasta(diretorioEstatico) : FonteEstatica.classpath();
         this.repositorio = diretorioDados == null ? null : new RepositorioConciliacoes(diretorioDados);
         if (repositorio != null) {
             historico.addAll(repositorio.carregarTodas());
@@ -104,12 +105,18 @@ public final class ServidorWeb {
 
     public static void main(String[] args) throws IOException {
         int porta = Integer.parseInt(System.getenv().getOrDefault("PORT", "8080"));
-        Path estatico = Path.of(args.length > 0 ? args[0] : "frontend/dist");
+        // Pasta passada como argumento > frontend embutido no jar > frontend/dist (rodando do código-fonte).
+        Path estatico = args.length > 0 ? Path.of(args[0]) : null;
+        if (estatico == null && FonteEstatica.classpath() == null && Files.isDirectory(Path.of("frontend/dist"))) {
+            estatico = Path.of("frontend/dist");
+        }
         Path dados = Path.of(System.getenv().getOrDefault("CONCILIAPAY_DADOS", "dados"));
-        ServidorWeb web = new ServidorWeb(porta, Files.isDirectory(estatico) ? estatico : null, dados);
+        ServidorWeb web = new ServidorWeb(porta, estatico, dados);
         web.iniciar();
-        System.out.println("ConciliaPay em http://localhost:" + web.porta()
-                + (web.diretorioEstatico == null ? " (somente API; frontend não compilado em " + estatico + ")" : ""));
+        System.out.println("ConciliaPay em http://localhost:" + web.porta());
+        System.out.println("Interface: " + (web.estatico == null
+                ? "não encontrada (rode 'npm run build' em frontend/ ou 'mvn package')"
+                : web.estatico.descricao()));
         System.out.println("Histórico: " + web.historico.size() + " conciliação(ões) em "
                 + web.repositorio.diretorio());
     }
@@ -151,7 +158,10 @@ public final class ServidorWeb {
         String metodo = troca.getRequestMethod();
         List<String> partes = List.of(caminho.substring("/api/".length()).split("/"));
 
-        if (partes.equals(List.of("arquivos", "validar"))) {
+        if (partes.equals(List.of("saude"))) {
+            exigirMetodo(metodo, "GET");
+            responderJson(troca, 200, Map.of("status", "ok"));
+        } else if (partes.equals(List.of("arquivos", "validar"))) {
             exigirMetodo(metodo, "POST");
             validarArquivo(troca);
         } else if (partes.equals(List.of("conciliacoes"))) {
@@ -275,20 +285,24 @@ public final class ServidorWeb {
     // ---------------------------------------------------------------- arquivos estáticos
 
     private void servirEstatico(HttpExchange troca, String caminho) throws IOException {
-        if (diretorioEstatico == null) {
-            throw new RequisicaoInvalida(404, "Frontend não compilado. Rode 'npm run build' em frontend/.");
+        if (estatico == null) {
+            throw new RequisicaoInvalida(404, "Frontend não compilado. Rode 'npm run build' em frontend/ ou 'mvn package'.");
         }
         exigirMetodo(troca.getRequestMethod(), "GET");
-        Path arquivo = diretorioEstatico.resolve(caminho.substring(1)).normalize();
-        if (!arquivo.startsWith(diretorioEstatico) || !Files.isRegularFile(arquivo)) {
-            arquivo = diretorioEstatico.resolve("index.html"); // rotas da SPA
+        String nome = caminho.substring(1);
+        byte[] conteudo = nome.isEmpty() ? null : estatico.ler(nome);
+        if (conteudo == null) {
+            nome = "index.html"; // rotas da SPA
+            conteudo = estatico.ler(nome);
+            if (conteudo == null) {
+                throw new RequisicaoInvalida(404, "index.html não encontrado em " + estatico.descricao() + ".");
+            }
         }
-        String nome = arquivo.getFileName().toString();
         String extensao = nome.substring(nome.lastIndexOf('.') + 1);
         if (caminho.startsWith("/assets/")) {
             troca.getResponseHeaders().set("Cache-Control", "public, max-age=31536000, immutable");
         }
-        responder(troca, 200, TIPOS_CONTEUDO.getOrDefault(extensao, "application/octet-stream"), Files.readAllBytes(arquivo));
+        responder(troca, 200, TIPOS_CONTEUDO.getOrDefault(extensao, "application/octet-stream"), conteudo);
     }
 
     // ---------------------------------------------------------------- utilitários HTTP

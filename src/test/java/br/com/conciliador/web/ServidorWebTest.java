@@ -100,6 +100,14 @@ class ServidorWebTest {
     }
 
     @Test
+    void saudeRespondeOk() throws Exception {
+        HttpResponse<String> resposta = get("/api/saude");
+
+        assertEquals(200, resposta.statusCode());
+        assertEquals("{\"status\":\"ok\"}", resposta.body());
+    }
+
+    @Test
     void conciliacaoInexistenteResponde404() throws Exception {
         assertEquals(404, get("/api/conciliacoes/naoexiste").statusCode());
     }

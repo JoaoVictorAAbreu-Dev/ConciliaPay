@@ -16,6 +16,12 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>21</maven.compiler.release>
         <junit.jupiter.version>5.12.2</junit.jupiter.version>
+        <!-- -Dpular.frontend=true: build só do Java, sem instalar o Node nem compilar a interface. -->
+        <pular.frontend>false</pular.frontend>
+        <node.version>v22.12.0</node.version>
+        <!-- Fora do projeto: o frontend-maven-plugin perde arquivos do npm ao extrair em caminhos com
+             acento (ex.: "Área de trabalho"). Mude com -Dnode.dir=... se a sua pasta pessoal tiver acento. -->
+        <node.dir>${user.home}/.cache/conciliapay-node</node.dir>
     </properties>
 
     <dependencies>
@@ -29,6 +35,76 @@
 
     <build>
         <plugins>
+            <!-- Compila a interface (frontend/) com um Node baixado em target/node. -->
+            <plugin>
+                <groupId>com.github.eirslett</groupId>
+                <artifactId>frontend-maven-plugin</artifactId>
+                <version>1.15.1</version>
+                <configuration>
+                    <workingDirectory>frontend</workingDirectory>
+                    <installDirectory>${node.dir}</installDirectory>
+                    <skip>${pular.frontend}</skip>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>instalar-node</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>install-node-and-npm</goal>
+                        </goals>
+                        <configuration>
+                            <nodeVersion>${node.version}</nodeVersion>
+                            <!-- npm instalado do pacote próprio: a extração do npm embutido no Node
+                                 perde arquivos neste plugin (erro "Cannot find module '@sigstore/tuf'"). -->
+                            <npmVersion>10.9.2</npmVersion>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>npm-ci</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <arguments>ci --no-audit --no-fund</arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>npm-build</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <arguments>run build</arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Coloca a interface compilada em web/ dentro do jar (servida pelo ServidorWeb). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
+                <executions>
+                    <execution>
+                        <id>copiar-frontend</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${pular.frontend}</skip>
+                            <outputDirectory>${project.build.outputDirectory}/web</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>frontend/dist</directory>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -49,7 +125,7 @@
                 <configuration>
                     <archive>
                         <manifest>
-                            <mainClass>br.com.conciliador.cli.ConciliaPayCli</mainClass>
+                            <mainClass>br.com.conciliador.Principal</mainClass>
                         </manifest>
                     </archive>
                 </configuration>
