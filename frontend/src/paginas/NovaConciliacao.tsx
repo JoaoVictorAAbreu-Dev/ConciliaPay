@@ -1,8 +1,22 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { criarConciliacao, ErroApi, validarArquivo, type ErroArquivo, type TipoArquivo } from '../api';
+import {
+  buscarConfiguracoes,
+  criarConciliacao,
+  ErroApi,
+  validarArquivo,
+  type ErroArquivo,
+  type TipoArquivo,
+} from '../api';
 import { Botao, Icone } from '../componentes/basicos';
+import { Campo } from '../componentes/Dialogo';
 import { useIcones } from '../icones';
+import { toleranciaParaCampo } from './Configuracoes';
+
+/** Hoje no fuso de Brasília, no formato aaaa-mm-dd do campo de data. */
+function hojeEmBrasilia() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+}
 
 const TAMANHO_MAXIMO = 10 * 1024 * 1024;
 
@@ -183,6 +197,15 @@ export function NovaConciliacao() {
   });
   const [enviando, setEnviando] = useState(false);
   const [erroGeral, setErroGeral] = useState<string | null>(null);
+  const [tolerancia, setTolerancia] = useState('0,00');
+  const [dataReferencia, setDataReferencia] = useState(hojeEmBrasilia);
+
+  useEffect(() => {
+    // Começa com a tolerância padrão da empresa (Configurações); se falhar, fica 0,00.
+    buscarConfiguracoes()
+      .then((c) => setTolerancia(toleranciaParaCampo(c.toleranciaPadrao)))
+      .catch(() => {});
+  }, []);
 
   const atualizar = (tipo: TipoArquivo, estado: EstadoArquivo) =>
     setArquivos((atuais) => ({ ...atuais, [tipo]: estado }));
@@ -223,6 +246,8 @@ export function NovaConciliacao() {
         extrato: extrato.conteudo,
         nomeCobrancas: cobrancas.nome,
         nomeExtrato: extrato.nome,
+        tolerancia,
+        dataReferencia,
       });
       navegar(`/conciliacoes/${conciliacao.id}`, { state: conciliacao });
     } catch (e) {
@@ -269,6 +294,26 @@ export function NovaConciliacao() {
         <CartaoEnvio tipo="extrato" arquivo={extrato} onArquivo={(a) => receberArquivo('extrato', a)} />
       </div>
 
+      <section className="cartao opcoes-conciliacao" aria-labelledby="titulo-opcoes">
+        <h2 id="titulo-opcoes" className="opcoes-conciliacao__titulo">
+          Opções
+        </h2>
+        <Campo
+          rotulo="Tolerância (R$)"
+          inputMode="decimal"
+          value={tolerancia}
+          onChange={(e) => setTolerancia(e.target.value)}
+          ajuda="Diferença aceita como conciliada."
+        />
+        <Campo
+          rotulo="Data de referência"
+          type="date"
+          value={dataReferencia}
+          onChange={(e) => setDataReferencia(e.target.value)}
+          ajuda="Usada para dizer quais pendências já venceram."
+        />
+      </section>
+
       <div className="acoes-envio">
         <Botao
           estilo="terciario"
@@ -296,7 +341,9 @@ export function NovaConciliacao() {
         </p>
       </section>
 
-      <p className="nota-rodape nova-conciliacao__rodape">Os arquivos ficam salvos no servidor para você rever esta conciliação no histórico.</p>
+      <p className="nota-rodape nova-conciliacao__rodape">
+        Os arquivos ficam salvos no servidor da empresa, e só quem tem acesso ao ConciliaPay vê esta conciliação.
+      </p>
     </>
   );
 }

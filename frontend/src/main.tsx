@@ -4,6 +4,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { Layout } from './componentes/Layout';
 import { Historico } from './paginas/Historico';
 import { NovaConciliacao } from './paginas/NovaConciliacao';
+import { Configuracoes } from './paginas/Configuracoes';
 import { Entrar } from './paginas/Entrar';
 import { Resultado } from './paginas/Resultado';
 import { ProvedorSessao } from './sessao';
@@ -20,6 +21,7 @@ const rotas = createBrowserRouter([
       { path: '/', element: <NovaConciliacao /> },
       { path: '/conciliacoes/:id', element: <Resultado /> },
       { path: '/historico', element: <Historico /> },
+      { path: '/configuracoes', element: <Configuracoes /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

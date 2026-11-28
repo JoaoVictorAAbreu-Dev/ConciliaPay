@@ -277,6 +277,12 @@ export function Resultado() {
           <Icone src={icones.processamentoConfirmacao} tamanho={15} />
           Processamento concluído
         </span>
+        {Number(conciliacao.tolerancia) > 0 && (
+          <>
+            <span aria-hidden="true">•</span>
+            <span>Tolerância de {moeda(conciliacao.tolerancia)}</span>
+          </>
+        )}
       </p>
 
       <div className="resumos">
@@ -410,6 +416,7 @@ export function Resultado() {
 
       <p className="nota-rodape resultado__rodape">
         Conciliação finalizada em {data(criadaEm)} às {hora(criadaEm)}
+        {conciliacao.criadaPor ? ` por ${conciliacao.criadaPor}` : ''}
       </p>
 
       {aberto && <DetalheLancamento lancamento={aberto} dataConciliacao={criadaEm} onFechar={fecharDetalhe} />}

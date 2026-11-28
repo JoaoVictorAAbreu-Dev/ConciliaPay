@@ -85,6 +85,11 @@ final class ClienteTeste {
                 .POST(HttpRequest.BodyPublishers.ofString(texto, StandardCharsets.UTF_8)));
     }
 
+    HttpResponse<String> put(String caminho, String formulario) throws Exception {
+        return enviar(base(caminho).header("Content-Type", "application/x-www-form-urlencoded")
+                .PUT(HttpRequest.BodyPublishers.ofString(formulario)));
+    }
+
     HttpResponse<String> patch(String caminho, String formulario) throws Exception {
         return enviar(base(caminho).header("Content-Type", "application/x-www-form-urlencoded")
                 .method("PATCH", HttpRequest.BodyPublishers.ofString(formulario)));

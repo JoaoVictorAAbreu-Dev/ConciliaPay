@@ -258,14 +258,19 @@
 
 .form-tolerancia {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 16px;
   margin-top: 20px;
 }
 
 .form-tolerancia .campo {
-  width: 200px;
+  width: 240px;
+}
+
+/* Alinha o botão com a caixa do campo (abaixo do rótulo de 11px + 6px de espaço). */
+.form-tolerancia .botao {
+  margin-top: 21px;
 }
 
 .tabela-usuarios {
@@ -315,7 +320,7 @@
 .opcoes-conciliacao {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 16px;
   margin-top: 24px;
   padding: 23px;
@@ -329,7 +334,7 @@
 }
 
 .opcoes-conciliacao .campo {
-  width: 200px;
+  width: 280px;
 }
 
 @media (max-width: 760px) {
@@ -340,5 +345,9 @@
   .form-tolerancia .campo,
   .opcoes-conciliacao .campo {
     width: 100%;
+  }
+
+  .form-tolerancia .botao {
+    margin-top: 0;
   }
 }

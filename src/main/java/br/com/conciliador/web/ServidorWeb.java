@@ -52,6 +52,8 @@ import java.util.concurrent.Executors;
  *     <li>{@code GET /api/conciliacoes}: histórico (mais recentes primeiro).</li>
  *     <li>{@code GET /api/conciliacoes/{id}}: resultado completo.</li>
  *     <li>{@code GET /api/conciliacoes/{id}/csv}: exportação CSV do resultado.</li>
+ *     <li>{@code GET /api/configuracoes}: configurações da empresa; {@code PUT} (só administradores, campo
+ *     {@code toleranciaPadrao}) altera.</li>
  * </ul>
  * <p>Fora de {@code /api}, serve o frontend compilado (SPA): da pasta informada ou de dentro do jar.</p>
  *
@@ -99,6 +101,7 @@ public final class ServidorWeb {
     private final LeitorCsv leitor = new LeitorCsv();
     private final RepositorioConciliacoes repositorio;
     private final RepositorioUsuarios usuarios;
+    private final RepositorioConfiguracoes configuracoes;
     private final Auditoria auditoria;
     private final RotasConta conta;
     private final boolean confiarNoProxy;
@@ -119,6 +122,7 @@ public final class ServidorWeb {
         }
         this.repositorio = dados == null ? null : new RepositorioConciliacoes(dados.resolve("conciliacoes"));
         this.usuarios = new RepositorioUsuarios(dados == null ? null : dados.resolve("usuarios.properties"));
+        this.configuracoes = new RepositorioConfiguracoes(dados == null ? null : dados.resolve("configuracoes.properties"));
         this.auditoria = new Auditoria(dados == null ? null : dados.resolve("auditoria.log"), relogio);
         this.conta = new RotasConta(usuarios, new Sessoes(relogio), new LimiteTentativas(relogio), auditoria,
                 opcoes.cookieSeguro());
@@ -224,6 +228,8 @@ public final class ServidorWeb {
             conta.trocarPropriaSenha(troca, usuario, ip);
         } else if (partes.getFirst().equals("usuarios")) {
             conta.usuarios(troca, usuario, ip, partes);
+        } else if (partes.equals(List.of("configuracoes"))) {
+            atenderConfiguracoes(troca, usuario, ip);
         } else if (partes.equals(List.of("arquivos", "validar"))) {
             Http.exigirMetodo(troca, "POST");
             validarArquivo(troca);
@@ -247,6 +253,18 @@ public final class ServidorWeb {
         } else {
             throw new Http.Erro(404, "Rota não encontrada.");
         }
+    }
+
+    private void atenderConfiguracoes(HttpExchange troca, Usuario usuario, String ip) throws IOException {
+        Http.exigirMetodo(troca, "GET", "PUT");
+        if ("PUT".equals(troca.getRequestMethod())) {
+            RotasConta.exigirAdmin(usuario);
+            Map<String, String> campos = Http.formulario(troca, 4096);
+            BigDecimal tolerancia = interpretarTolerancia(Http.obrigatorio(campos, "toleranciaPadrao"));
+            configuracoes.definirToleranciaPadrao(tolerancia);
+            auditoria.registrar(usuario.email(), ip, "CONFIGURACAO_ALTERADA", "toleranciaPadrao=" + tolerancia.toPlainString());
+        }
+        Http.responderJson(troca, 200, configuracoes.paraJson());
     }
 
     /**
