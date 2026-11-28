@@ -1,0 +1,11 @@
+.git
+.claude
+.specify
+target
+dados
+backups
+.env
+frontend/node_modules
+frontend/dist
+frontend/node
+frontend/*.tsbuildinfo

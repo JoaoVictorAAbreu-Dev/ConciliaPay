@@ -1,0 +1,18 @@
+# HTTPS automático (Let's Encrypt) para o domínio do .env. Com DOMINIO=localhost, o Caddy usa um
+# certificado local, útil para testar antes de apontar o domínio de verdade.
+{$DOMINIO} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Dois CSVs de até 10 MB cada, codificados no formulário da conciliação.
+	request_body {
+		max_size 40MB
+	}
+
+	# O Caddy substitui o X-Forwarded-For que vier do cliente pelo IP real da conexão.
+	reverse_proxy app:8080
+}

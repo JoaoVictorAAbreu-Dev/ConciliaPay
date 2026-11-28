@@ -172,8 +172,22 @@ public final class ServidorWeb {
                 + " conciliação(ões) no histórico)");
         if (web.usuarios.vazio()) {
             System.out.println("Nenhum usuário cadastrado. Crie o primeiro administrador com:");
-            System.out.println("  java -jar conciliador-pagamentos.jar usuarios criar --email voce@empresa.com --nome \"Seu nome\" --admin");
+            System.out.println("  java -jar " + caminhoDoJar() + " usuarios criar --email voce@empresa.com --nome \"Seu nome\" --admin");
+            System.out.println("  (no Docker: docker compose exec app java -jar /app/conciliapay.jar usuarios criar ...)");
         }
+    }
+
+    /** Caminho do jar em execução, para as instruções no terminal. */
+    private static String caminhoDoJar() {
+        try {
+            Path origem = Path.of(ServidorWeb.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            if (origem.toString().endsWith(".jar")) {
+                return origem.toString().contains(" ") ? "\"" + origem + "\"" : origem.toString();
+            }
+        } catch (Exception e) {
+            // sem acesso à origem da classe: usa o caminho padrão do build
+        }
+        return "target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar";
     }
 
     public void iniciar() {

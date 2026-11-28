@@ -1,0 +1,44 @@
+# ConciliaPay em produção: o app fica só na rede interna; o Caddy recebe a internet e cuida do HTTPS.
+# Antes de subir, crie o arquivo .env a partir de .env.exemplo (DOMINIO=...).
+services:
+  app:
+    build: .
+    image: conciliapay:latest
+    restart: unless-stopped
+    environment:
+      # O app só é alcançado pelo Caddy, então o X-Forwarded-For dele é confiável (IP real nos logs e no
+      # limite de tentativas de login).
+      CONCILIAPAY_PROXY_CONFIAVEL: "true"
+    volumes:
+      - dados:/dados
+    networks:
+      - interna
+
+  caddy:
+    image: caddy:2.8.4
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMINIO: ${DOMINIO:?Defina DOMINIO no arquivo .env (veja .env.exemplo)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_dados:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - interna
+
+volumes:
+  # Conciliações, usuários, configurações e auditoria. É isto que o scripts/backup.sh copia.
+  dados:
+  # Certificados HTTPS emitidos pelo Caddy.
+  caddy_dados:
+  caddy_config:
+
+networks:
+  interna:

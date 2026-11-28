@@ -9,7 +9,8 @@ Motor de conciliação de pagamentos em Java 21 (biblioteca pura com Maven e JUn
 - `br.com.conciliador.servico`: motor de conciliação (`MotorConciliacao`).
 - `br.com.conciliador.arquivo`: leitura de CSV (`LeitorCsv`) e relatórios (`RelatorioConciliacao`).
 - `br.com.conciliador.cli`: linha de comando (`ConciliaPayCli`).
-- `br.com.conciliador.web`: servidor HTTP da interface web (`ServidorWeb`), sem dependências externas.
+- `br.com.conciliador.web`: servidor HTTP da interface web (`ServidorWeb`), login e usuários, sem dependências externas.
+- `br.com.conciliador.Principal`: ponto de entrada do jar (`servidor`, `usuarios` ou a linha de comando).
 - `frontend/`: interface web em React + TypeScript (Vite), implementada a partir do design do Figma.
 - `exemplos/`: arquivos CSV de exemplo para testar a linha de comando.
 
@@ -116,35 +117,125 @@ Códigos de saída: `0` sucesso, `1` erro de leitura/validação de arquivo, `2`
 
 ## Interface Web
 
-A interface (telas de envio, resultado, detalhe do lançamento, histórico e tema escuro) fica em `frontend/`
-e conversa com o `ServidorWeb`, que usa o mesmo `MotorConciliacao` da linha de comando.
+A interface (envio de arquivos, resultado, detalhe do lançamento, histórico, configurações e tema escuro)
+fica em `frontend/` e conversa com o `ServidorWeb`, que usa o mesmo `MotorConciliacao` da linha de comando.
+Para uso em uma empresa, veja [Implantação](#implantação).
 
-Para usar (Java 21+ e Node 18+):
+### Rodando na sua máquina
+
+Precisa só de Java 21+ e Maven: o `mvn package` baixa o Node, compila a interface e a coloca dentro do jar.
 
 ```bash
-cd frontend && npm install && npm run build && cd ..
 mvn package
-java -cp target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar br.com.conciliador.web.ServidorWeb
-# abra http://localhost:8080  (outra porta: PORT=9090 java -cp ...)
+# primeiro administrador (a senha é digitada no terminal, sem aparecer)
+java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar usuarios criar --email voce@empresa.com --nome "Seu nome" --admin
+java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar servidor
+# abra http://localhost:8080
 ```
 
-Para desenvolver o frontend com recarga automática, deixe o `ServidorWeb` rodando e, em outro terminal,
-rode `npm run dev` em `frontend/` (abre em http://localhost:5173 e repassa `/api` para a porta 8080).
+- `mvn package -Dpular.frontend=true` gera o jar sem a interface (mais rápido, para mexer só no Java).
+- O Node fica em `~/.cache/conciliapay-node` (o plugin do Maven perde arquivos ao extrair em pastas com
+  acento, como "Área de trabalho"). Se a sua pasta pessoal tiver acento, use `-Dnode.dir=/outra/pasta`.
+- Para desenvolver a interface com recarga automática, deixe o servidor rodando e use `npm run dev` em
+  `frontend/` (abre em http://localhost:5173 e repassa `/api` para a porta 8080).
 
-O histórico fica salvo em disco na pasta `dados/` (outra pasta: `CONCILIAPAY_DADOS=/caminho java -cp ...`).
-Cada conciliação é uma subpasta com os dois CSVs enviados e um `conciliacao.properties` com data, nomes dos
-arquivos, tolerância e data de referência. Ao iniciar, o servidor relê essas pastas e recalcula os resultados
-com o motor; para apagar uma conciliação do histórico, basta apagar a subpasta. A pasta `dados/` não vai para o git.
+Variáveis de ambiente do servidor:
 
-API usada pela interface:
+| Variável | Padrão | Uso |
+| --- | --- | --- |
+| `PORT` | `8080` | Porta HTTP. |
+| `CONCILIAPAY_DADOS` | `dados` | Pasta de dados (permissão 700). |
+| `CONCILIAPAY_COOKIE_SEGURO` | `true` | Cookie de sessão só por HTTPS. Os navegadores aceitam em `http://localhost`; para acessar por HTTP pela rede interna, use `false`. |
+| `CONCILIAPAY_PROXY_CONFIAVEL` | `false` | Lê o IP do cliente do `X-Forwarded-For`. Só use `true` atrás de um proxy (o Docker Compose já faz isso). |
+
+### Usuários e acesso
+
+- Todas as telas e rotas da API exigem login, exceto `GET /api/saude`.
+- **Administrador**: concilia, gerencia usuários (criar, desativar, redefinir senha, mudar papel) e a
+  tolerância padrão em Configurações. **Operador**: concilia e consulta o histórico.
+- Senhas com pelo menos 10 caracteres, guardadas com PBKDF2-HMAC-SHA256 (600 mil iterações).
+- Sessão em cookie `HttpOnly`, `Secure` e `SameSite=Strict`; expira após 8 h sem uso ou 24 h desde o login.
+  Reiniciar o servidor encerra as sessões.
+- Cinco senhas erradas para o mesmo e-mail e IP bloqueiam o login por 15 minutos.
+- Pelo terminal: `java -jar app.jar usuarios listar | criar | redefinir-senha | desativar | ativar`
+  (o servidor em execução percebe as mudanças).
+
+### Onde ficam os dados
+
+```text
+dados/
+├── conciliacoes/<id>/       CSVs enviados + conciliacao.properties (data, arquivos, tolerância, autor)
+├── usuarios.properties      contas (hash das senhas, nunca a senha)
+├── configuracoes.properties tolerância padrão
+└── auditoria.log            quem fez o quê: logins, falhas, conciliações, exportações, mudanças de usuários
+```
+
+Ao iniciar, o servidor relê as conciliações e recalcula os resultados com o motor atual (se as regras do motor
+mudarem, o histórico passa a mostrar o resultado pelas regras novas). Para apagar uma conciliação, apague a
+subpasta. Conciliações gravadas direto em `dados/<id>/` por versões anteriores são movidas sozinhas para
+`dados/conciliacoes/`. A pasta `dados/` não vai para o git.
+
+### API
 
 | Rota | Descrição |
 | --- | --- |
+| `GET /api/saude` | Verificação de saúde (sem login). |
+| `POST /api/sessao` | Login (`email`, `senha`); `GET` devolve o usuário atual; `DELETE` sai. |
+| `POST /api/sessao/senha` | Troca a própria senha (`senhaAtual`, `novaSenha`). |
+| `GET/POST /api/usuarios`, `PATCH /api/usuarios/{id}` | Só administradores: lista, cria (`email`, `nome`, `papel`, `senha`) e altera (`nome`, `papel`, `ativo`, `senha`). |
+| `GET/PUT /api/configuracoes` | Tolerância padrão (`toleranciaPadrao`); só administradores alteram. |
 | `POST /api/arquivos/validar?tipo=cobrancas\|extrato&nome=...` | Valida um CSV (corpo) e conta os registros; erro 422 traz arquivo, linha e detalhe. |
 | `POST /api/conciliacoes` | Formulário com `cobrancas`, `extrato`, `nomeCobrancas`, `nomeExtrato` e, opcionais, `tolerancia` e `dataReferencia`. |
 | `GET /api/conciliacoes` | Histórico, mais recentes primeiro. |
 | `GET /api/conciliacoes/{id}` | Resultado completo (resumo e lançamentos). |
 | `GET /api/conciliacoes/{id}/csv` | Exportação CSV (mesmo formato do `--saida` da linha de comando). |
+
+Formulários em `application/x-www-form-urlencoded`. Requisições que alteram dados vindas de outra origem
+(`Origin` diferente do servidor) são recusadas. Todas as respostas levam `Content-Security-Policy`,
+`X-Frame-Options`, `X-Content-Type-Options` e `Referrer-Policy`; as da API, `Cache-Control: no-store`.
+
+## Implantação
+
+Em um servidor Linux com Docker e Docker Compose. O app roda sem privilégios, só na rede interna do Compose;
+o [Caddy](https://caddyserver.com) recebe a internet e emite o certificado HTTPS sozinho.
+
+1. **DNS**: aponte um domínio (ex.: `conciliapay.suaempresa.com.br`) para o IP do servidor e libere as
+   portas 80 e 443 no firewall.
+2. **Código e configuração**:
+   ```bash
+   git clone https://github.com/JoaoVictorAAbreu-Dev/ConciliaPay.git /opt/conciliapay
+   cd /opt/conciliapay
+   cp .env.exemplo .env                          # edite DOMINIO
+   ```
+3. **Subir** (a primeira vez compila tudo e roda os testes, alguns minutos):
+   ```bash
+   docker compose up -d --build
+   docker compose ps                             # app deve aparecer "healthy"
+   ```
+4. **Primeiro administrador**:
+   ```bash
+   docker compose exec app java -jar /app/conciliapay.jar usuarios criar --email voce@empresa.com --nome "Seu nome" --admin
+   ```
+   Depois, crie os demais usuários pela tela **Configurações**.
+5. **Backup diário** (`crontab -e` no servidor):
+   ```cron
+   0 2 * * * cd /opt/conciliapay && mkdir -p backups && scripts/backup.sh >> backups/backup.log 2>&1
+   ```
+   O `scripts/backup.sh` gera `backups/conciliapay-AAAA-MM-DD-HHMMSS.tar.gz` sem parar o app, confere o
+   arquivo e apaga backups com mais de 30 dias (`CONCILIAPAY_BACKUP_DIAS`). **Copie os backups para fora do
+   servidor** (outro disco ou o storage da empresa): eles contêm os CSVs financeiros e os hashes das senhas,
+   então guarde-os com o mesmo cuidado.
+6. **Restaurar**: `scripts/restaurar.sh backups/conciliapay-....tar.gz`. Antes de substituir, ele faz um
+   backup dos dados atuais.
+7. **Atualizar para uma versão nova**:
+   ```bash
+   git pull && docker compose up -d --build
+   ```
+
+Logs: `docker compose logs -f app`. Auditoria: `docker compose exec app cat /dados/auditoria.log`.
+
+Para testar tudo na sua máquina antes de ir para o servidor, use `DOMINIO=localhost` no `.env`: o Caddy
+cria um certificado local e o navegador pede uma confirmação.
 
 ## Exemplo de Uso como Biblioteca
 
