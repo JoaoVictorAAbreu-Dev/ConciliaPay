@@ -112,6 +112,9 @@ public final class ConciliaPayCli {
                         if (i + 1 >= args.length) {
                             throw new IllegalArgumentException("'" + arg + "' exige o caminho do arquivo de saída.");
                         }
+                        if (saida != null) {
+                            throw new IllegalArgumentException("arquivo de saída informado mais de uma vez.");
+                        }
                         saida = Path.of(args[++i]);
                     }
                     default -> {
@@ -125,7 +128,25 @@ public final class ConciliaPayCli {
             if (posicionais.size() != 2) {
                 throw new IllegalArgumentException("informe o arquivo de cobranças e o arquivo de extrato.");
             }
-            return new Argumentos(Path.of(posicionais.get(0)), Path.of(posicionais.get(1)), saida, false);
+            Path cobrancas = Path.of(posicionais.get(0));
+            Path extrato = Path.of(posicionais.get(1));
+            if (saida != null && (mesmoArquivo(saida, cobrancas) || mesmoArquivo(saida, extrato))) {
+                throw new IllegalArgumentException("o arquivo de saída não pode ser um dos arquivos de entrada ("
+                        + saida + ").");
+            }
+            return new Argumentos(cobrancas, extrato, saida, false);
+        }
+
+        /** Compara pelo caminho normalizado e, se os dois existirem, pelo arquivo real (cobre links simbólicos). */
+        private static boolean mesmoArquivo(Path a, Path b) {
+            if (a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize())) {
+                return true;
+            }
+            try {
+                return Files.exists(a) && Files.exists(b) && Files.isSameFile(a, b);
+            } catch (IOException e) {
+                return false;
+            }
         }
     }
 }

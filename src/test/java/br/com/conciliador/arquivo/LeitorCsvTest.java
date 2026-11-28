@@ -148,6 +148,50 @@ class LeitorCsvTest {
     }
 
     @Test
+    void deveRejeitarMilharSemVirgulaPorSerAmbiguo() {
+        // antes era lido como 1.50 (ponto decimal) e a conciliação saía 1000x errada
+        ArquivoInvalidoException ex = erroCobrancas("""
+                id;valor;meio;data_vencimento;identificador
+                C1;1.500;PIX;2026-11-20;tx-1
+                """);
+        assertTrue(ex.getMessage().contains("ambíguo"), ex.getMessage());
+    }
+
+    @Test
+    void deveAceitarPontoDecimalEFormatoBrNoMesmoArquivo() throws IOException {
+        List<Cobranca> lidas = cobrancas("""
+                id;valor;meio;data_vencimento;identificador
+                C1;150.00;PIX;2026-11-20;tx-1
+                C2;1.500,00;PIX;2026-11-20;tx-2
+                C3;1500;PIX;2026-11-20;tx-3
+                C4;1.50;PIX;2026-11-20;tx-4
+                """);
+
+        assertEquals(0, new BigDecimal("150").compareTo(lidas.get(0).valor()));
+        assertEquals(0, new BigDecimal("1500").compareTo(lidas.get(1).valor()));
+        assertEquals(0, new BigDecimal("1500").compareTo(lidas.get(2).valor()));
+        assertEquals(0, new BigDecimal("1.5").compareTo(lidas.get(3).valor()));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1e3", "1E+3", "+5", "10.005", "10,005", "1.2.3", ".5", "5.", "1.23,4"})
+    void deveRejeitarFormatosDeValorQueOBigDecimalAceitariaOuQueTemMaisDeDuasCasas(String valor) {
+        ArquivoInvalidoException ex = erroCobrancas(
+                "id;valor;meio;data_vencimento;identificador\nC1;" + valor + ";PIX;2026-11-20;tx-1\n");
+        assertTrue(ex.getMessage().contains("valor"), ex.getMessage());
+    }
+
+    @Test
+    void deveRejeitarCamposEntreAspasComMensagemClara() {
+        ArquivoInvalidoException ex = erroCobrancas("""
+                "id";"valor";"meio";"data_vencimento";"identificador"
+                "C1";"10.00";"PIX";"2026-11-20";"tx-1"
+                """);
+        assertEquals(1, ex.linha());
+        assertTrue(ex.getMessage().contains("aspas"), ex.getMessage());
+    }
+
+    @Test
     void deveRejeitarValorNegativoComNumeroDaLinha() {
         ArquivoInvalidoException ex = erroCobrancas("""
                 id;valor;meio;data_vencimento;identificador

@@ -75,6 +75,36 @@ class RelatorioConciliacaoTest {
     }
 
     @Test
+    void csvDeveEscaparSeparadorEAspasNoIdentificador() throws IOException {
+        Cobranca cobranca = new Cobranca("C1", new BigDecimal("10.00"), MeioPagamento.PIX, VENCIMENTO, "a;b\"c");
+        ResultadoConciliacao resultado = new MotorConciliacao().conciliar(List.of(cobranca), List.of());
+
+        StringWriter saida = new StringWriter();
+        relatorio.exportarCsv(resultado, saida);
+
+        assertEquals("PENDENTE;C1;;PIX;\"a;b\"\"c\";10.00;;;2026-11-20;;", saida.toString().lines().toList().get(1));
+    }
+
+    @Test
+    void csvDeveNeutralizarFormulasDePlanilhaSemAlterarValoresNegativos() throws IOException {
+        Cobranca cobranca = new Cobranca("=1+1", new BigDecimal("10.00"), MeioPagamento.PIX, VENCIMENTO, "@SUM(A1)");
+        Transacao transacao = new Transacao("+T1", new BigDecimal("5.00"), MeioPagamento.PIX, VENCIMENTO, "@SUM(A1)");
+        ResultadoConciliacao resultado = new MotorConciliacao().conciliar(List.of(cobranca), List.of(transacao));
+
+        StringWriter saida = new StringWriter();
+        relatorio.exportarCsv(resultado, saida);
+
+        assertEquals("DIVERGENTE;'=1+1;'+T1;PIX;'@SUM(A1);10.00;5.00;-5.00;2026-11-20;2026-11-20;false",
+                saida.toString().lines().toList().get(1));
+    }
+
+    @Test
+    void textoSemCaracteresEspeciaisNaoEAlterado() {
+        assertEquals("34191.79001 01043", RelatorioConciliacao.texto("34191.79001 01043"));
+        assertEquals("txid-a1", RelatorioConciliacao.texto("txid-a1"));
+    }
+
+    @Test
     void csvExportadoTemMesmaQuantidadeDeColunasEmTodasAsLinhas() throws IOException {
         StringWriter saida = new StringWriter();
         relatorio.exportarCsv(resultadoComTodasAsCategorias(), saida);

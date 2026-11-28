@@ -99,6 +99,40 @@ class ConciliaPayCliTest {
     }
 
     @Test
+    void naoDeveSobrescreverArquivoDeEntrada() throws IOException {
+        Path cobrancas = cobrancasValidas();
+        Path extrato = extratoValido();
+        String conteudoOriginal = Files.readString(extrato, StandardCharsets.UTF_8);
+
+        assertEquals(ConciliaPayCli.ERRO_USO, executar(cobrancas.toString(), extrato.toString(), "-o", extrato.toString()));
+        assertEquals(ConciliaPayCli.ERRO_USO, executar(cobrancas.toString(), extrato.toString(),
+                "-o", pasta.resolve("sub").resolve("..").resolve("cobrancas.csv").toString()));
+
+        assertEquals(conteudoOriginal, Files.readString(extrato, StandardCharsets.UTF_8));
+        assertTrue(erro().contains("não pode ser um dos arquivos de entrada"), erro());
+    }
+
+    @Test
+    void naoDeveSobrescreverEntradaPorLinkSimbolico() throws IOException {
+        Path extrato = extratoValido();
+        Path link;
+        try {
+            link = Files.createSymbolicLink(pasta.resolve("link.csv"), extrato);
+        } catch (UnsupportedOperationException | IOException e) {
+            org.junit.jupiter.api.Assumptions.abort("sistema sem suporte a links simbólicos");
+            return;
+        }
+
+        assertEquals(ConciliaPayCli.ERRO_USO, executar(cobrancasValidas().toString(), extrato.toString(), "-o", link.toString()));
+    }
+
+    @Test
+    void deveRecusarSaidaInformadaDuasVezes() {
+        assertEquals(ConciliaPayCli.ERRO_USO, executar("a.csv", "b.csv", "-o", "x.csv", "--saida", "y.csv"));
+        assertTrue(erro().contains("mais de uma vez"), erro());
+    }
+
+    @Test
     void deveInformarArquivoInexistente() throws IOException {
         Path inexistente = pasta.resolve("nao-existe.csv");
 

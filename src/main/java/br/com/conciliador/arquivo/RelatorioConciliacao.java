@@ -92,6 +92,7 @@ public final class RelatorioConciliacao {
     /**
      * Exporta todas as linhas do resultado em CSV separado por {@code ;}.
      * Valores usam ponto decimal e datas ISO, para facilitar a importação em outras ferramentas.
+     * Campos de texto são escapados por {@link #texto(String)}.
      */
     public void exportarCsv(ResultadoConciliacao resultado, Writer destino) throws IOException {
         ValidadorConciliacao.validarObrigatorio(resultado, "resultado");
@@ -125,10 +126,10 @@ public final class RelatorioConciliacao {
     ) throws IOException {
         String linha = String.join(";",
                 status,
-                c == null ? "" : c.id(),
-                t == null ? "" : t.id(),
+                c == null ? "" : texto(c.id()),
+                t == null ? "" : texto(t.id()),
                 (c != null ? c.meio() : t.meio()).name(),
-                c != null ? c.identificador() : t.identificador(),
+                texto(c != null ? c.identificador() : t.identificador()),
                 c == null ? "" : c.valor().toPlainString(),
                 t == null ? "" : t.valor().toPlainString(),
                 diferenca == null ? "" : diferenca.toPlainString(),
@@ -137,6 +138,22 @@ public final class RelatorioConciliacao {
                 pagoAtrasado == null ? "" : pagoAtrasado.toString());
         destino.write(linha);
         destino.write('\n');
+    }
+
+    /**
+     * Prepara um campo de texto livre para o CSV: neutraliza fórmulas de planilha (campos iniciados
+     * por = + - @ ou tabulação, que o Excel executaria) e aplica aspas no padrão RFC 4180 quando o
+     * campo contém separador, aspas ou quebra de linha.
+     */
+    static String texto(String valor) {
+        String seguro = valor;
+        if (!seguro.isEmpty() && "=+-@\t\r".indexOf(seguro.charAt(0)) >= 0) {
+            seguro = "'" + seguro;
+        }
+        if (seguro.contains(";") || seguro.contains("\"") || seguro.contains("\n") || seguro.contains("\r")) {
+            seguro = "\"" + seguro.replace("\"", "\"\"") + "\"";
+        }
+        return seguro;
     }
 
     private static String data(LocalDate data) {

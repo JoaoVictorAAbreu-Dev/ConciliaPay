@@ -34,7 +34,9 @@ import java.util.regex.Pattern;
  *     <li>Primeira linha é o cabeçalho; as colunas são localizadas pelo nome, em qualquer ordem.</li>
  *     <li>Separador {@code ;} ou {@code ,}, detectado pelo cabeçalho.</li>
  *     <li>Valores com ponto decimal ({@code 1234.56}); com separador {@code ;} também é aceito
- *     o formato brasileiro ({@code 1.234,56}).</li>
+ *     o formato brasileiro ({@code 1.234,56}). No máximo 2 casas decimais; valores ambíguos
+ *     como {@code 1.500} são rejeitados.</li>
+ *     <li>Campos entre aspas não são suportados e são rejeitados com mensagem explícita.</li>
  *     <li>Datas em {@code aaaa-mm-dd} ou {@code dd/mm/aaaa}.</li>
  *     <li>Meio {@code PIX} ou {@code BOLETO} (sem diferenciar maiúsculas).</li>
  *     <li>Linhas em branco são ignoradas; IDs repetidos no mesmo arquivo são rejeitados.</li>
@@ -53,7 +55,12 @@ public final class LeitorCsv {
 
     private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/uuuu")
             .withResolverStyle(ResolverStyle.STRICT);
-    private static final Pattern VALOR_BR = Pattern.compile("\\d{1,3}(\\.\\d{3})*(,\\d+)?|\\d+(,\\d+)?");
+    /** {@code 1234}, {@code 1234.5}, {@code 1234.56}: ponto decimal, no máximo 2 casas. */
+    private static final Pattern VALOR_PONTO = Pattern.compile("-?\\d+(\\.\\d{1,2})?");
+    /** {@code 1234,56} ou {@code 1.234,56}: formato brasileiro; com separador de milhar a vírgula é obrigatória. */
+    private static final Pattern VALOR_BR = Pattern.compile("-?(\\d{1,3}(\\.\\d{3})+,\\d{1,2}|\\d+,\\d{1,2})");
+    /** {@code 1.500}: pode ser mil e quinhentos (BR) ou 1,5 com 3 casas; rejeitado por segurança. */
+    private static final Pattern VALOR_AMBIGUO = Pattern.compile("-?\\d{1,3}(\\.\\d{3})+");
 
     public List<Cobranca> lerCobrancas(Path arquivo) throws IOException {
         try (Reader reader = Files.newBufferedReader(arquivo, StandardCharsets.UTF_8)) {
@@ -109,6 +116,7 @@ public final class LeitorCsv {
             throw new ArquivoInvalidoException(origem, numeroLinha, "arquivo vazio, cabeçalho não encontrado.");
         }
 
+        rejeitarAspas(cabecalho, origem, numeroLinha);
         String separador = cabecalho.contains(";") ? ";" : ",";
         Map<String, Integer> colunas = mapearColunas(cabecalho, separador, origem, numeroLinha);
         for (String obrigatoria : List.of(COLUNA_ID, COLUNA_VALOR, COLUNA_MEIO, colunaData, COLUNA_IDENTIFICADOR)) {
@@ -126,6 +134,7 @@ public final class LeitorCsv {
             if (conteudo.isBlank()) {
                 continue;
             }
+            rejeitarAspas(conteudo, origem, numeroLinha);
             String[] campos = conteudo.split(Pattern.quote(separador), -1);
             if (campos.length != colunas.size()) {
                 throw new ArquivoInvalidoException(origem, numeroLinha,
@@ -161,6 +170,13 @@ public final class LeitorCsv {
         return colunas;
     }
 
+    private static void rejeitarAspas(String conteudo, String origem, int numeroLinha) {
+        if (conteudo.indexOf('"') >= 0) {
+            throw new ArquivoInvalidoException(origem, numeroLinha,
+                    "campos entre aspas não são suportados; exporte o CSV sem aspas.");
+        }
+    }
+
     private static String removerBom(String texto) {
         return texto.startsWith("﻿") ? texto.substring(1) : texto;
     }
@@ -181,19 +197,19 @@ public final class LeitorCsv {
             if (bruto.isEmpty()) {
                 return null; // o construtor do domínio reporta o campo nulo
             }
-            String normalizado = bruto;
-            if (";".equals(separador) && bruto.contains(",")) {
-                String semSinal = bruto.startsWith("-") ? bruto.substring(1) : bruto;
-                if (!VALOR_BR.matcher(semSinal).matches()) {
-                    throw erro("valor inválido '" + bruto + "'.");
-                }
-                normalizado = bruto.replace(".", "").replace(',', '.');
+            boolean aceitaFormatoBr = ";".equals(separador);
+            if (VALOR_PONTO.matcher(bruto).matches()) {
+                return new BigDecimal(bruto);
             }
-            try {
-                return new BigDecimal(normalizado);
-            } catch (NumberFormatException e) {
-                throw erro("valor inválido '" + bruto + "'.");
+            if (aceitaFormatoBr && VALOR_BR.matcher(bruto).matches()) {
+                return new BigDecimal(bruto.replace(".", "").replace(',', '.'));
             }
+            if (aceitaFormatoBr && VALOR_AMBIGUO.matcher(bruto).matches()) {
+                throw erro("valor ambíguo '" + bruto + "': escreva " + bruto + ",00 (milhar) ou use"
+                        + " no máximo 2 casas decimais.");
+            }
+            throw erro("valor inválido '" + bruto + "' (use " + (aceitaFormatoBr ? "1234.56 ou 1.234,56" : "1234.56")
+                    + ", com no máximo 2 casas decimais).");
         }
 
         MeioPagamento meio(String coluna) {

@@ -51,6 +51,8 @@ Pendentes:      2   a receber R$ 365,00
 Com `--saida` (ou `-o`), todas as linhas classificadas são gravadas em CSV, com as colunas
 `status;id_cobranca;id_transacao;meio;identificador;valor_esperado;valor_recebido;diferenca;data_vencimento;data_pagamento;pago_atrasado`.
 
+No CSV de saída, campos com `;` ou aspas vêm entre aspas, e textos iniciados por `=`, `+`, `-` ou `@` recebem um `'` na frente para não virarem fórmula no Excel. O arquivo de saída não pode ser um dos arquivos de entrada.
+
 Códigos de saída: `0` sucesso, `1` erro de leitura/validação de arquivo, `2` argumentos inválidos.
 
 ### Formato dos arquivos de entrada
@@ -62,9 +64,9 @@ Códigos de saída: `0` sucesso, `1` erro de leitura/validação de arquivo, `2`
 
 - A primeira linha é o cabeçalho; as colunas podem estar em qualquer ordem.
 - Separador `;` ou `,` (detectado pelo cabeçalho). Codificação UTF-8 (BOM aceito).
-- Valor com ponto (`1234.56`) ou, com separador `;`, no formato brasileiro (`1.234,56`).
+- Valor com ponto (`1234.56`) ou, com separador `;`, no formato brasileiro (`1.234,56`), sempre com no máximo 2 casas decimais. Valores ambíguos como `1.500` (mil e quinhentos ou 1,5?) são rejeitados: escreva `1.500,00` ou `1500`.
 - Data em `aaaa-mm-dd` ou `dd/mm/aaaa`. Meio `PIX` ou `BOLETO`.
-- Linhas em branco são ignoradas. Campos com aspas não são suportados.
+- Linhas em branco são ignoradas. Campos entre aspas não são suportados e geram erro.
 - Erros indicam arquivo e linha (ex.: `extrato.csv, linha 3: valor inválido 'abc'.`), e IDs repetidos no mesmo arquivo são rejeitados.
 
 ## Exemplo de Uso como Biblioteca
