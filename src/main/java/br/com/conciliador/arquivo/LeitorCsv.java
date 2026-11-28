@@ -110,6 +110,11 @@ public final class LeitorCsv {
         ), Transacao::id);
     }
 
+    /**
+     * O {@code reader} pertence a quem chamou e é fechado por ele; por isso o BufferedReader que o
+     * envolve não é fechado aqui (fechá-lo fecharia o reader do chamador).
+     */
+    @SuppressWarnings("resource")
     private <T> List<T> ler(
             Reader reader,
             String origem,
