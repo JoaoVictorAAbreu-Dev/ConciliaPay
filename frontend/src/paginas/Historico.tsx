@@ -69,7 +69,9 @@ export function Historico() {
                     <div>
                       <p className="item-historico__data numerico">{data(c.criadaEm)}</p>
                       <p className="item-historico__meta">{`${c.arquivos.cobrancas}  +  ${c.arquivos.extrato}`}</p>
-                      <p className="item-historico__meta numerico">{hora(c.criadaEm)} · concluída</p>
+                      <p className="item-historico__meta numerico">
+                        {hora(c.criadaEm)} · concluída{c.criadaPor ? ` por ${c.criadaPor}` : ''}
+                      </p>
                     </div>
                     <div className="item-historico__selos">
                       <Selo categoria="conciliada">{plural(c.contagens.conciliadas, 'Conciliada', 'Conciliadas')}</Selo>
