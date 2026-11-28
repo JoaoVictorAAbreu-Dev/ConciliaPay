@@ -52,13 +52,41 @@ final class RepositorioConciliacoes {
     }
 
     /**
+     * Versões anteriores guardavam cada conciliação direto em {@code dados/<id>/}; hoje ficam em
+     * {@code dados/conciliacoes/<id>/}. Move as pastas antigas para o lugar novo.
+     */
+    static void migrarLayoutAntigo(Path dados, Path novo) throws IOException {
+        List<Path> antigas = new ArrayList<>();
+        try (DirectoryStream<Path> pastas = Files.newDirectoryStream(dados)) {
+            for (Path pasta : pastas) {
+                if (Files.isDirectory(pasta) && ID_VALIDO.matcher(pasta.getFileName().toString()).matches()
+                        && Files.isRegularFile(pasta.resolve(METADADOS))) {
+                    antigas.add(pasta);
+                }
+            }
+        }
+        if (antigas.isEmpty()) {
+            return;
+        }
+        ArquivosPrivados.criarPasta(novo);
+        for (Path pasta : antigas) {
+            Path destino = novo.resolve(pasta.getFileName());
+            if (!Files.exists(destino)) {
+                Files.move(pasta, destino, StandardCopyOption.ATOMIC_MOVE);
+            }
+        }
+        System.out.println("Histórico movido para " + novo + " (" + antigas.size() + " conciliação(ões)).");
+    }
+
+    /**
      * Grava a conciliação. A pasta é montada num diretório temporário e movida no fim,
      * para que uma falha no meio nunca deixe uma conciliação pela metade no histórico.
      */
-    void salvar(ConciliacaoRegistrada registro, BigDecimal tolerancia, String cobrancasCsv, String extratoCsv) {
+    void salvar(ConciliacaoRegistrada registro, String cobrancasCsv, String extratoCsv) {
         try {
-            Files.createDirectories(diretorio);
+            ArquivosPrivados.criarPasta(diretorio);
             Path temporaria = Files.createTempDirectory(diretorio, ".gravando-");
+            ArquivosPrivados.restringir(temporaria, "rwx------");
             Files.writeString(temporaria.resolve(COBRANCAS), cobrancasCsv, StandardCharsets.UTF_8);
             Files.writeString(temporaria.resolve(EXTRATO), extratoCsv, StandardCharsets.UTF_8);
 
@@ -66,7 +94,10 @@ final class RepositorioConciliacoes {
             meta.setProperty("id", registro.id());
             meta.setProperty("criadaEm", registro.criadaEm().toString());
             meta.setProperty("dataReferencia", registro.dataReferencia().toString());
-            meta.setProperty("tolerancia", tolerancia.toPlainString());
+            meta.setProperty("tolerancia", registro.tolerancia().toPlainString());
+            if (registro.criadaPor() != null) {
+                meta.setProperty("criadaPor", registro.criadaPor());
+            }
             meta.setProperty("arquivoCobrancas", registro.arquivoCobrancas());
             meta.setProperty("arquivoExtrato", registro.arquivoExtrato());
             try (Writer saida = Files.newBufferedWriter(temporaria.resolve(METADADOS), StandardCharsets.UTF_8)) {
@@ -122,15 +153,17 @@ final class RepositorioConciliacoes {
                 new StringReader(Files.readString(pasta.resolve(COBRANCAS), StandardCharsets.UTF_8)), nomeCobrancas);
         List<Transacao> transacoes = leitor.lerTransacoes(
                 new StringReader(Files.readString(pasta.resolve(EXTRATO), StandardCharsets.UTF_8)), nomeExtrato);
-        ResultadoConciliacao resultado = new MotorConciliacao(new BigDecimal(obrigatorio(meta, "tolerancia")))
-                .conciliar(cobrancas, transacoes);
+        BigDecimal tolerancia = new BigDecimal(obrigatorio(meta, "tolerancia"));
+        ResultadoConciliacao resultado = new MotorConciliacao(tolerancia).conciliar(cobrancas, transacoes);
 
         return new ConciliacaoRegistrada(
                 id,
                 LocalDateTime.parse(obrigatorio(meta, "criadaEm")),
                 LocalDate.parse(obrigatorio(meta, "dataReferencia")),
+                tolerancia,
                 nomeCobrancas,
                 nomeExtrato,
+                meta.getProperty("criadaPor"),
                 resultado
         );
     }

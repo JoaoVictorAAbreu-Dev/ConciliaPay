@@ -25,16 +25,20 @@ import java.util.function.Function;
  * @param id             identificador usado nas URLs da API
  * @param criadaEm       data e hora (Brasília) em que a conciliação foi processada
  * @param dataReferencia data usada para classificar pendências vencidas
+ * @param tolerancia     diferença máxima aceita como conciliada
  * @param arquivoCobrancas nome do arquivo de cobranças enviado
  * @param arquivoExtrato   nome do arquivo de extrato enviado
+ * @param criadaPor      nome de quem fez a conciliação, ou {@code null} em conciliações anteriores ao login
  * @param resultado      resultado do motor
  */
 record ConciliacaoRegistrada(
         String id,
         LocalDateTime criadaEm,
         LocalDate dataReferencia,
+        BigDecimal tolerancia,
         String arquivoCobrancas,
         String arquivoExtrato,
+        String criadaPor,
         ResultadoConciliacao resultado
 ) {
 
@@ -66,6 +70,8 @@ record ConciliacaoRegistrada(
                 "id", id,
                 "criadaEm", criadaEm.toString(),
                 "dataReferencia", dataReferencia.toString(),
+                "tolerancia", moeda(tolerancia),
+                "criadaPor", criadaPor,
                 "arquivos", mapa("cobrancas", arquivoCobrancas, "extrato", arquivoExtrato)
         );
     }

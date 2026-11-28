@@ -1,6 +1,7 @@
 package br.com.conciliador;
 
 import br.com.conciliador.cli.ConciliaPayCli;
+import br.com.conciliador.web.AdminUsuarios;
 import br.com.conciliador.web.ServidorWeb;
 
 import java.util.Arrays;
@@ -24,6 +25,7 @@ public final class Principal {
         String[] resto = args.length > 0 ? Arrays.copyOfRange(args, 1, args.length) : args;
         switch (comando) {
             case "servidor" -> ServidorWeb.main(resto);
+            case "usuarios" -> AdminUsuarios.main(resto);
             default -> ConciliaPayCli.main(args);
         }
     }

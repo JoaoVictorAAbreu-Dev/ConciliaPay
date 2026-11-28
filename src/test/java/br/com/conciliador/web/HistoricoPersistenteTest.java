@@ -3,15 +3,11 @@ package br.com.conciliador.web;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static br.com.conciliador.web.ClienteTeste.form;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,29 +29,35 @@ class HistoricoPersistenteTest {
     @TempDir
     Path dados;
 
-    private final HttpClient cliente = HttpClient.newHttpClient();
+    private ServidorWeb novoServidor() throws Exception {
+        ServidorWeb servidor = new ServidorWeb(new ServidorWeb.Opcoes(0, null, dados, true, false));
+        servidor.iniciar();
+        return servidor;
+    }
 
     @Test
     void historicoSobreviveAoReinicioComOMesmoResultado() throws Exception {
-        ServidorWeb primeiro = new ServidorWeb(0, null, dados);
-        primeiro.iniciar();
+        ServidorWeb primeiro = novoServidor();
         String criada;
         try {
-            HttpResponse<String> resposta = conciliar(primeiro, "tolerancia=0,05");
+            HttpResponse<String> resposta = ClienteTeste.logado(primeiro, "ana@empresa.com", Usuario.Papel.ADMIN)
+                    .post("/api/conciliacoes", form("cobrancas", COBRANCAS, "extrato", EXTRATO,
+                            "nomeCobrancas", "minhas-cobrancas.csv", "nomeExtrato", "banco.csv",
+                            "dataReferencia", "2026-11-27", "tolerancia", "0,05"));
             assertEquals(201, resposta.statusCode(), resposta.body());
             criada = resposta.body();
         } finally {
             primeiro.parar();
         }
-        String id = criada.substring(criada.indexOf("\"id\":\"") + 6, criada.indexOf("\"id\":\"") + 14);
-        assertTrue(Files.isDirectory(dados.resolve(id)));
+        String id = ClienteTeste.campo(criada, "id");
+        assertTrue(Files.isDirectory(dados.resolve("conciliacoes").resolve(id)));
 
-        ServidorWeb segundo = new ServidorWeb(0, null, dados);
-        segundo.iniciar();
+        ServidorWeb segundo = novoServidor();
         try {
-            assertTrue(get(segundo, "/api/conciliacoes").contains("\"id\":\"" + id + "\""));
-            // O resultado recalculado é idêntico ao devolvido na criação.
-            assertEquals(criada, get(segundo, "/api/conciliacoes/" + id));
+            ClienteTeste cliente = ClienteTeste.logado(segundo, "ana@empresa.com", Usuario.Papel.ADMIN);
+            assertTrue(cliente.get("/api/conciliacoes").body().contains("\"id\":\"" + id + "\""));
+            // O resultado recalculado (com tolerância e autor) é idêntico ao devolvido na criação.
+            assertEquals(criada, cliente.get("/api/conciliacoes/" + id).body());
         } finally {
             segundo.parar();
         }
@@ -63,49 +65,56 @@ class HistoricoPersistenteTest {
 
     @Test
     void pastaCorrompidaEIgnorada() throws Exception {
-        Files.createDirectories(dados.resolve("deadbeef"));
-        Files.writeString(dados.resolve("deadbeef").resolve("conciliacao.properties"), "id=deadbeef\n");
+        Path corrompida = Files.createDirectories(dados.resolve("conciliacoes").resolve("deadbeef"));
+        Files.writeString(corrompida.resolve("conciliacao.properties"), "id=deadbeef\n");
 
-        ServidorWeb servidor = new ServidorWeb(0, null, dados);
-        servidor.iniciar();
+        ServidorWeb servidor = novoServidor();
         try {
-            assertEquals("{\"conciliacoes\":[]}", get(servidor, "/api/conciliacoes"));
+            ClienteTeste cliente = ClienteTeste.logado(servidor, "ana@empresa.com", Usuario.Papel.ADMIN);
+            assertEquals("{\"conciliacoes\":[]}", cliente.get("/api/conciliacoes").body());
         } finally {
             servidor.parar();
         }
     }
 
     @Test
-    void semDiretorioDeDadosNadaEGravado() throws Exception {
+    void migraConciliacoesDoLayoutAntigo() throws Exception {
+        Path antiga = Files.createDirectories(dados.resolve("abcd1234"));
+        Files.writeString(antiga.resolve("cobrancas.csv"), COBRANCAS);
+        Files.writeString(antiga.resolve("extrato.csv"), EXTRATO);
+        Files.writeString(antiga.resolve("conciliacao.properties"), """
+                id=abcd1234
+                criadaEm=2026-11-28T18:07:15
+                dataReferencia=2026-11-28
+                tolerancia=0
+                arquivoCobrancas=cobrancas.csv
+                arquivoExtrato=extrato.csv
+                """);
+
+        ServidorWeb servidor = novoServidor();
+        try {
+            ClienteTeste cliente = ClienteTeste.logado(servidor, "ana@empresa.com", Usuario.Papel.ADMIN);
+            String conciliacao = cliente.get("/api/conciliacoes/abcd1234").body();
+            assertTrue(conciliacao.contains("\"criadaPor\":null"), conciliacao);
+        } finally {
+            servidor.parar();
+        }
+        assertFalse(Files.exists(antiga));
+        assertTrue(Files.isDirectory(dados.resolve("conciliacoes").resolve("abcd1234")));
+    }
+
+    @Test
+    void emMemoriaNadaEGravado() throws Exception {
         ServidorWeb servidor = new ServidorWeb(0, null);
         servidor.iniciar();
         try {
-            assertEquals(201, conciliar(servidor, "").statusCode());
+            ClienteTeste cliente = ClienteTeste.logado(servidor, "ana@empresa.com", Usuario.Papel.ADMIN);
+            assertEquals(201, cliente.post("/api/conciliacoes", form("cobrancas", COBRANCAS, "extrato", EXTRATO)).statusCode());
         } finally {
             servidor.parar();
         }
         try (var arquivos = Files.list(dados)) {
             assertFalse(arquivos.findAny().isPresent());
         }
-    }
-
-    private HttpResponse<String> conciliar(ServidorWeb servidor, String extra) throws Exception {
-        String formulario = "cobrancas=" + URLEncoder.encode(COBRANCAS, StandardCharsets.UTF_8)
-                + "&extrato=" + URLEncoder.encode(EXTRATO, StandardCharsets.UTF_8)
-                + "&nomeCobrancas=minhas-cobrancas.csv&nomeExtrato=banco.csv&dataReferencia=2026-11-27&" + extra;
-        HttpRequest requisicao = HttpRequest.newBuilder(uri(servidor, "/api/conciliacoes"))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(formulario))
-                .build();
-        return cliente.send(requisicao, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-    }
-
-    private String get(ServidorWeb servidor, String caminho) throws Exception {
-        return cliente.send(HttpRequest.newBuilder(uri(servidor, caminho)).GET().build(),
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)).body();
-    }
-
-    private static URI uri(ServidorWeb servidor, String caminho) {
-        return URI.create("http://localhost:" + servidor.porta() + caminho);
     }
 }
