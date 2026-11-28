@@ -9,16 +9,24 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Bloqueia o login de uma combinação e-mail + IP após {@link #MAXIMO_FALHAS} senhas erradas
- * dentro de {@link #JANELA}. O bloqueio dura até a falha mais antiga sair da janela.
+ * Bloqueia o login após senhas erradas dentro de {@link #JANELA}:
+ * <ul>
+ *     <li>{@link #MAXIMO_FALHAS} na mesma combinação e-mail + IP (chute de senha numa conta);</li>
+ *     <li>{@link #MAXIMO_FALHAS_POR_IP} no mesmo IP, em qualquer e-mail (uma senha testada em muitas contas).</li>
+ * </ul>
+ * O bloqueio dura até a falha mais antiga sair da janela. Falhas antigas são descartadas periodicamente,
+ * para a memória não crescer com tentativas de e-mails e IPs variados.
  */
 final class LimiteTentativas {
 
     static final int MAXIMO_FALHAS = 5;
+    static final int MAXIMO_FALHAS_POR_IP = 20;
     static final Duration JANELA = Duration.ofMinutes(15);
+    private static final Duration INTERVALO_LIMPEZA = Duration.ofMinutes(1);
 
     private final Clock relogio;
     private final Map<String, Deque<Instant>> falhas = new ConcurrentHashMap<>();
+    private volatile Instant ultimaLimpeza = Instant.MIN;
 
     LimiteTentativas(Clock relogio) {
         this.relogio = relogio;
@@ -26,34 +34,65 @@ final class LimiteTentativas {
 
     /** @return tempo até liberar, ou {@link Duration#ZERO} se não está bloqueado */
     Duration bloqueio(String email, String ip) {
-        Deque<Instant> lista = falhas.get(chave(email, ip));
+        Instant agora = relogio.instant();
+        Duration porConta = bloqueio(chave(email, ip), MAXIMO_FALHAS, agora);
+        Duration porIp = bloqueio(chaveIp(ip), MAXIMO_FALHAS_POR_IP, agora);
+        return porConta.compareTo(porIp) >= 0 ? porConta : porIp;
+    }
+
+    void registrarFalha(String email, String ip) {
+        Instant agora = relogio.instant();
+        limparSePreciso(agora);
+        adicionar(chave(email, ip), agora);
+        adicionar(chaveIp(ip), agora);
+    }
+
+    /** Login certo zera as falhas da conta naquele IP (as do IP continuam valendo). */
+    void registrarSucesso(String email, String ip) {
+        falhas.remove(chave(email, ip));
+    }
+
+    /** Quantidade de chaves guardadas (para testes). */
+    int entradas() {
+        return falhas.size();
+    }
+
+    private Duration bloqueio(String chave, int maximo, Instant agora) {
+        Deque<Instant> lista = falhas.get(chave);
         if (lista == null) {
             return Duration.ZERO;
         }
         synchronized (lista) {
-            Instant agora = relogio.instant();
             descartarAntigas(lista, agora);
-            if (lista.size() < MAXIMO_FALHAS) {
+            if (lista.size() < maximo) {
                 return Duration.ZERO;
             }
             return Duration.between(agora, lista.peekFirst().plus(JANELA));
         }
     }
 
-    void registrarFalha(String email, String ip) {
-        Deque<Instant> lista = falhas.computeIfAbsent(chave(email, ip), k -> new ArrayDeque<>());
+    private void adicionar(String chave, Instant agora) {
+        Deque<Instant> lista = falhas.computeIfAbsent(chave, k -> new ArrayDeque<>());
         synchronized (lista) {
-            Instant agora = relogio.instant();
             descartarAntigas(lista, agora);
             lista.addLast(agora);
         }
     }
 
-    void registrarSucesso(String email, String ip) {
-        falhas.remove(chave(email, ip));
+    private void limparSePreciso(Instant agora) {
+        if (agora.isBefore(ultimaLimpeza.plus(INTERVALO_LIMPEZA))) {
+            return;
+        }
+        ultimaLimpeza = agora;
+        falhas.entrySet().removeIf(e -> {
+            synchronized (e.getValue()) {
+                descartarAntigas(e.getValue(), agora);
+                return e.getValue().isEmpty();
+            }
+        });
     }
 
-    private void descartarAntigas(Deque<Instant> lista, Instant agora) {
+    private static void descartarAntigas(Deque<Instant> lista, Instant agora) {
         while (!lista.isEmpty() && !lista.peekFirst().plus(JANELA).isAfter(agora)) {
             lista.removeFirst();
         }
@@ -61,5 +100,9 @@ final class LimiteTentativas {
 
     private static String chave(String email, String ip) {
         return RepositorioUsuarios.normalizarEmail(email) + "|" + ip;
+    }
+
+    private static String chaveIp(String ip) {
+        return "ip|" + ip;
     }
 }

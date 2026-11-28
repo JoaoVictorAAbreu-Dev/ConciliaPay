@@ -60,29 +60,54 @@ class SegurancaBasicaTest {
         RelogioManual relogio = new RelogioManual();
         Sessoes sessoes = new Sessoes(relogio);
 
-        String ociosa = sessoes.criar("u1");
+        String ociosa = sessoes.criar("u1", "marca");
         relogio.avancar(Sessoes.INATIVIDADE.plusMinutes(1));
-        assertTrue(sessoes.usuarioDo(ociosa).isEmpty());
+        assertTrue(sessoes.donoDo(ociosa).isEmpty());
 
-        String ativa = sessoes.criar("u1");
+        String ativa = sessoes.criar("u1", "marca");
         for (int i = 0; i < 4; i++) {
             relogio.avancar(Duration.ofHours(7));
             if (i < 3) {
-                assertEquals("u1", sessoes.usuarioDo(ativa).orElseThrow(), "uso renova o prazo de inatividade");
+                assertEquals("u1", sessoes.donoDo(ativa).orElseThrow().usuarioId(), "uso renova o prazo de inatividade");
             }
         }
-        assertTrue(sessoes.usuarioDo(ativa).isEmpty(), "mesmo em uso, expira após " + Sessoes.DURACAO_MAXIMA);
+        assertTrue(sessoes.donoDo(ativa).isEmpty(), "mesmo em uso, expira após " + Sessoes.DURACAO_MAXIMA);
     }
 
     @Test
     void tokensSaoUnicosELongos() {
         Sessoes sessoes = new Sessoes(new RelogioManual());
-        String a = sessoes.criar("u1");
-        String b = sessoes.criar("u1");
+        String a = sessoes.criar("u1", "marca");
+        String b = sessoes.criar("u1", "marca");
 
         assertNotEquals(a, b);
         assertTrue(a.length() >= 43, a);
-        assertNotNull(sessoes.usuarioDo(a).orElse(null));
+        assertNotNull(sessoes.donoDo(a).orElse(null));
+    }
+
+    @Test
+    void muitosEmailsErradosDoMesmoIpBloqueiamOIp() {
+        LimiteTentativas limite = new LimiteTentativas(new RelogioManual());
+        for (int i = 0; i < LimiteTentativas.MAXIMO_FALHAS_POR_IP; i++) {
+            limite.registrarFalha("pessoa" + i + "@e.com", "1.2.3.4");
+        }
+
+        assertFalse(limite.bloqueio("outra@e.com", "1.2.3.4").isZero(), "testar uma senha em vários e-mails também bloqueia");
+        assertTrue(limite.bloqueio("outra@e.com", "5.6.7.8").isZero());
+    }
+
+    @Test
+    void falhasAntigasNaoAcumulamNaMemoria() {
+        RelogioManual relogio = new RelogioManual();
+        LimiteTentativas limite = new LimiteTentativas(relogio);
+        for (int i = 0; i < 1000; i++) {
+            limite.registrarFalha("pessoa" + i + "@e.com", "10.0.0." + (i % 250));
+        }
+        relogio.avancar(LimiteTentativas.JANELA.plusSeconds(1));
+
+        limite.registrarFalha("nova@e.com", "1.2.3.4");
+
+        assertTrue(limite.entradas() <= 2, "entradas: " + limite.entradas());
     }
 
     @Test

@@ -37,12 +37,13 @@ final class RotasConta {
         this.cookieSeguro = cookieSeguro;
     }
 
-    /** Usuário ativo dono do cookie de sessão da requisição. */
+    /** Usuário ativo dono do cookie de sessão, desde que a senha não tenha mudado desde o login. */
     Optional<Usuario> autenticar(HttpExchange troca) {
         return Http.cookie(troca, COOKIE)
-                .flatMap(sessoes::usuarioDo)
-                .flatMap(usuarios::porId)
-                .filter(Usuario::ativo);
+                .flatMap(sessoes::donoDo)
+                .flatMap(dono -> usuarios.porId(dono.usuarioId())
+                        .filter(Usuario::ativo)
+                        .filter(u -> u.hashSenha().equals(dono.marcaSenha())));
     }
 
     void entrar(HttpExchange troca, String ip) throws IOException {
@@ -75,7 +76,7 @@ final class RotasConta {
 
         Usuario usuario = encontrado.get();
         limite.registrarSucesso(email, ip);
-        String token = sessoes.criar(usuario.id());
+        String token = sessoes.criar(usuario.id(), usuario.hashSenha());
         troca.getResponseHeaders().add("Set-Cookie", cookie(token, Sessoes.DURACAO_MAXIMA.toSeconds()));
         auditoria.registrar(usuario.email(), ip, "LOGIN", null);
         Http.responderJson(troca, 200, Map.of("usuario", usuario.paraJson()));
@@ -105,9 +106,12 @@ final class RotasConta {
         if (problema != null) {
             throw new Http.Erro(400, problema);
         }
-        usuarios.atualizar(usuario.comHash(Senhas.gerarHash(nova)));
+        String novoHash = Senhas.gerarHash(nova);
+        String token = Http.cookie(troca, COOKIE).orElse(null);
+        usuarios.atualizar(usuario.comHash(novoHash));
         // Quem tinha a senha antiga em outro navegador perde o acesso; esta sessão continua.
-        sessoes.encerrarDoUsuario(usuario.id(), Http.cookie(troca, COOKIE).orElse(null));
+        sessoes.atualizarMarca(token, novoHash);
+        sessoes.encerrarDoUsuario(usuario.id(), token);
         auditoria.registrar(usuario.email(), ip, "SENHA_ALTERADA", null);
         Http.responderVazio(troca);
     }
@@ -157,7 +161,11 @@ final class RotasConta {
             mudancas.append(" papel=").append(novo.papel());
         }
         if (campos.containsKey("ativo")) {
-            novo = novo.comAtivo(Boolean.parseBoolean(campos.get("ativo")));
+            String ativo = campos.get("ativo").strip();
+            if (!ativo.equals("true") && !ativo.equals("false")) {
+                throw new Http.Erro(400, "Campo 'ativo' deve ser true ou false.");
+            }
+            novo = novo.comAtivo(Boolean.parseBoolean(ativo));
             mudancas.append(" ativo=").append(novo.ativo());
         }
         if (alvo.id().equals(admin.id()) && (!novo.ativo() || !novo.admin())) {

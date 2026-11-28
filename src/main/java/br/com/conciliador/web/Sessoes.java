@@ -14,6 +14,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Uma sessão expira após {@link #INATIVIDADE} sem uso ou {@link #DURACAO_MAXIMA} desde o login.
  * Reiniciar o servidor encerra todas as sessões.</p>
+ *
+ * <p>Cada sessão guarda uma marca da senha usada no login (o hash). Quem consulta compara com o hash atual
+ * do usuário: se a senha mudou por qualquer caminho (tela, administrador ou terminal), a sessão antiga
+ * deixa de valer.</p>
  */
 final class Sessoes {
 
@@ -25,13 +29,19 @@ final class Sessoes {
     private final Clock relogio;
     private final Map<String, Sessao> porToken = new ConcurrentHashMap<>();
 
+    /** Dono da sessão e a marca da senha com que entrou. */
+    record Dono(String usuarioId, String marcaSenha) {
+    }
+
     private static final class Sessao {
         final String usuarioId;
         final Instant criada;
         volatile Instant ultimoUso;
+        volatile String marcaSenha;
 
-        Sessao(String usuarioId, Instant agora) {
+        Sessao(String usuarioId, String marcaSenha, Instant agora) {
             this.usuarioId = usuarioId;
+            this.marcaSenha = marcaSenha;
             this.criada = agora;
             this.ultimoUso = agora;
         }
@@ -41,17 +51,17 @@ final class Sessoes {
         this.relogio = relogio;
     }
 
-    String criar(String usuarioId) {
+    String criar(String usuarioId, String marcaSenha) {
         removerExpiradas();
         byte[] bytes = new byte[32];
         ALEATORIO.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        porToken.put(token, new Sessao(usuarioId, relogio.instant()));
+        porToken.put(token, new Sessao(usuarioId, marcaSenha, relogio.instant()));
         return token;
     }
 
-    /** ID do usuário dono do token, renovando o prazo de inatividade. */
-    Optional<String> usuarioDo(String token) {
+    /** Dono do token, renovando o prazo de inatividade. */
+    Optional<Dono> donoDo(String token) {
         if (token == null) {
             return Optional.empty();
         }
@@ -65,7 +75,15 @@ final class Sessoes {
             return Optional.empty();
         }
         sessao.ultimoUso = agora;
-        return Optional.of(sessao.usuarioId);
+        return Optional.of(new Dono(sessao.usuarioId, sessao.marcaSenha));
+    }
+
+    /** A própria pessoa trocou a senha nesta sessão: ela continua valendo com a senha nova. */
+    void atualizarMarca(String token, String marcaSenha) {
+        Sessao sessao = token == null ? null : porToken.get(token);
+        if (sessao != null) {
+            sessao.marcaSenha = marcaSenha;
+        }
     }
 
     void encerrar(String token) {

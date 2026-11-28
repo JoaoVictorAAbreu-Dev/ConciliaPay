@@ -109,7 +109,8 @@ Códigos de saída: `0` sucesso, `1` erro de leitura/validação de arquivo, `2`
 | Extrato   | `id`, `valor`, `meio`, `data_pagamento`, `identificador`  |
 
 - A primeira linha é o cabeçalho; as colunas podem estar em qualquer ordem.
-- Separador `;` ou `,` (detectado pelo cabeçalho). Codificação UTF-8 (BOM aceito).
+- Separador `;` ou `,` (detectado pelo cabeçalho). Codificação UTF-8 (BOM aceito) ou Windows-1252, a do
+  "CSV (separado por vírgulas)" do Excel em português (detectada automaticamente).
 - Valor com ponto (`1234.56`) ou, com separador `;`, no formato brasileiro (`1.234,56`), sempre com no máximo 2 casas decimais. Valores ambíguos como `1.500` (mil e quinhentos ou 1,5?) são rejeitados: escreva `1.500,00` ou `1500`.
 - Data em `aaaa-mm-dd` ou `dd/mm/aaaa`. Meio `PIX` ou `BOLETO`.
 - Linhas em branco são ignoradas. Campos entre aspas não são suportados e geram erro.
@@ -170,8 +171,9 @@ dados/
 └── auditoria.log            quem fez o quê: logins, falhas, conciliações, exportações, mudanças de usuários
 ```
 
-Ao iniciar, o servidor relê as conciliações e recalcula os resultados com o motor atual (se as regras do motor
-mudarem, o histórico passa a mostrar o resultado pelas regras novas). Para apagar uma conciliação, apague a
+A lista do histórico usa só os metadados; o resultado completo é recalculado com o motor atual quando alguém
+abre a conciliação (se as regras do motor mudarem, ela passa a mostrar o resultado pelas regras novas). Na
+memória ficam só os resumos e as últimas conciliações abertas, então o histórico pode crescer sem pesar. Para apagar uma conciliação, apague a
 subpasta. Conciliações gravadas direto em `dados/<id>/` por versões anteriores são movidas sozinhas para
 `dados/conciliacoes/`. A pasta `dados/` não vai para o git.
 

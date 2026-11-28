@@ -191,8 +191,16 @@ function EstadoVazio({
   );
 }
 
+/**
+ * Uma tela por conciliação: ao ir de uma para outra (mesma rota, outro ID), o React recria o componente,
+ * em vez de mostrar os dados, o filtro e a busca da anterior enquanto a nova carrega.
+ */
 export function Resultado() {
   const { id = '' } = useParams();
+  return <ResultadoDaConciliacao key={id} id={id} />;
+}
+
+function ResultadoDaConciliacao({ id }: { id: string }) {
   const { state } = useLocation();
   const icones = useIcones();
   const [conciliacao, setConciliacao] = useState<Conciliacao | null>(

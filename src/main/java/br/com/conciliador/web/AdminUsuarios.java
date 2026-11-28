@@ -112,7 +112,7 @@ public final class AdminUsuarios {
             return 1;
         }
         usuarios.atualizar(usuario.comHash(Senhas.gerarHash(senha)));
-        out.println("Senha de " + usuario.email() + " redefinida. Reinicie o servidor para encerrar sessões abertas.");
+        out.println("Senha de " + usuario.email() + " redefinida. Sessões abertas com a senha antiga deixam de valer.");
         return 0;
     }
 

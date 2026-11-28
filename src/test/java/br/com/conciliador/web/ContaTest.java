@@ -142,6 +142,26 @@ class ContaTest {
     }
 
     @Test
+    void senhaRedefinidaForaDaTelaTambemDerrubaSessoes() throws Exception {
+        // Ex.: "usuarios redefinir-senha" pelo terminal com o servidor no ar.
+        ClienteTeste operador = ClienteTeste.logado(servidor, "op@empresa.com", Usuario.Papel.OPERADOR);
+        Usuario op = servidor.usuarios().porEmail("op@empresa.com").orElseThrow();
+
+        servidor.usuarios().atualizar(op.comHash(Senhas.gerarHash("senha-nova-do-terminal")));
+
+        assertEquals(401, operador.get("/api/conciliacoes").statusCode());
+    }
+
+    @Test
+    void valorDeAtivoInvalidoNaoDesativaNinguem() throws Exception {
+        ClienteTeste.logado(servidor, "op@empresa.com", Usuario.Papel.OPERADOR);
+        String id = servidor.usuarios().porEmail("op@empresa.com").orElseThrow().id();
+
+        assertEquals(400, admin.patch("/api/usuarios/" + id, form("ativo", "sim")).statusCode());
+        assertTrue(servidor.usuarios().porId(id).orElseThrow().ativo());
+    }
+
+    @Test
     void adminNaoDesativaAPropriaConta() throws Exception {
         String id = servidor.usuarios().porEmail("admin@empresa.com").orElseThrow().id();
 

@@ -114,6 +114,32 @@ class ServidorWebTest {
     }
 
     @Test
+    void arquivosDeQuaseDezMegasCabemMesmoComCodificacaoDoFormulario() throws Exception {
+        // Barras viram %2F (3 bytes) no formulário: dois CSVs de ~8 MB passam de 30 MB codificados.
+        String codigo = "/".repeat(200);
+        StringBuilder cobrancas = new StringBuilder("id;valor;meio;data_vencimento;identificador\n");
+        StringBuilder extrato = new StringBuilder("id;valor;meio;data_pagamento;identificador\n");
+        for (int i = 0; cobrancas.length() < 8_000_000; i++) {
+            cobrancas.append("C").append(i).append(";1.00;BOLETO;2026-11-20;X").append(i).append(codigo).append('\n');
+            extrato.append("T").append(i).append(";1.00;BOLETO;2026-11-20;X").append(i).append(codigo).append('\n');
+        }
+
+        HttpResponse<String> resposta = cliente.post("/api/conciliacoes",
+                form("cobrancas", cobrancas.toString(), "extrato", extrato.toString()));
+
+        assertEquals(201, resposta.statusCode(), resposta.body().substring(0, Math.min(200, resposta.body().length())));
+    }
+
+    @Test
+    void arquivoDeAssetInexistenteResponde404EIndexNaoFicaEmCache() throws Exception {
+        HttpResponse<String> asset = cliente.get("/assets/index-versao-antiga.js");
+        HttpResponse<String> index = cliente.get("/historico");
+
+        assertEquals(404, asset.statusCode(), "um JS que sumiu não pode voltar como HTML");
+        assertEquals("no-cache", index.headers().firstValue("Cache-Control").orElse(""));
+    }
+
+    @Test
     void saudeRespondeOkSemLogin() throws Exception {
         HttpResponse<String> resposta = new ClienteTeste(servidor).get("/api/saude");
 

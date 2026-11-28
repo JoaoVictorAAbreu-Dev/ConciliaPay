@@ -35,6 +35,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.security.SecureRandom;
+import java.util.Collections;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 
@@ -65,6 +67,12 @@ public final class ServidorWeb {
     static final ZoneId FUSO_BRASILIA = ZoneId.of("America/Sao_Paulo");
     /** Limite por arquivo CSV, igual ao informado na tela de envio. */
     static final int TAMANHO_MAXIMO_ARQUIVO = 10 * 1024 * 1024;
+    /**
+     * Corpo do formulário da conciliação: dois CSVs codificados em {@code application/x-www-form-urlencoded},
+     * em que cada byte pode virar até 3 caracteres ({@code /} vira {@code %2F}), mais os campos pequenos.
+     * O tamanho de cada arquivo é conferido depois de decodificado.
+     */
+    static final int TAMANHO_MAXIMO_FORMULARIO = 2 * 3 * TAMANHO_MAXIMO_ARQUIVO + 64 * 1024;
 
     private static final Set<String> METODOS_SEGUROS = Set.of("GET", "HEAD", "OPTIONS");
 
@@ -109,7 +117,13 @@ public final class ServidorWeb {
 
     private final HttpServer servidor;
     private final FonteEstatica estatico;
-    private final List<ConciliacaoRegistrada> historico = new CopyOnWriteArrayList<>();
+    /** Resumos do histórico, do mais antigo para o mais recente. */
+    private final List<ResumoConciliacao> historico = new CopyOnWriteArrayList<>();
+    /**
+     * Resultados completos: todos, quando não há pasta de dados; senão, só os abertos por último, porque o
+     * resto é recarregado do disco sob demanda (o histórico não precisa caber na memória).
+     */
+    private final Map<String, ConciliacaoRegistrada> resultados;
     private final LeitorCsv leitor = new LeitorCsv();
     private final RepositorioConciliacoes repositorio;
     private final RepositorioUsuarios usuarios;
@@ -139,8 +153,9 @@ public final class ServidorWeb {
         this.auditoria = new Auditoria(dados == null ? null : dados.resolve("auditoria.log"), relogio);
         this.conta = new RotasConta(usuarios, new Sessoes(relogio), new LimiteTentativas(relogio), auditoria,
                 opcoes.cookieSeguro());
+        this.resultados = repositorio == null ? new ConcurrentHashMap<>() : Collections.synchronizedMap(new CacheRecentes(8));
         if (repositorio != null) {
-            historico.addAll(repositorio.carregarTodas());
+            historico.addAll(repositorio.carregarResumos());
         }
         this.servidor = HttpServer.create(new InetSocketAddress(opcoes.porta()), 0);
         this.servidor.createContext("/", this::atender);
@@ -279,7 +294,7 @@ public final class ServidorWeb {
             if ("GET".equals(troca.getRequestMethod())) {
                 List<Map<String, Object>> lista = new ArrayList<>();
                 for (int i = historico.size() - 1; i >= 0; i--) {
-                    lista.add(historico.get(i).paraResumoJson());
+                    lista.add(historico.get(i).paraJson());
                 }
                 Http.responderJson(troca, 200, Map.of("conciliacoes", lista));
             } else {
@@ -362,12 +377,13 @@ public final class ServidorWeb {
     }
 
     private void conciliar(HttpExchange troca, Usuario usuario, String ip) throws IOException {
-        Map<String, String> campos = Http.formulario(troca, 3 * TAMANHO_MAXIMO_ARQUIVO);
+        Map<String, String> campos = Http.formulario(troca, TAMANHO_MAXIMO_FORMULARIO);
         String nomeCobrancas = nomeArquivo(campos.get("nomeCobrancas"), "cobrancas.csv");
         String nomeExtrato = nomeArquivo(campos.get("nomeExtrato"), "extrato.csv");
         String cobrancasCsv = Http.obrigatorio(campos, "cobrancas");
         String extratoCsv = Http.obrigatorio(campos, "extrato");
-        if (cobrancasCsv.length() > TAMANHO_MAXIMO_ARQUIVO || extratoCsv.length() > TAMANHO_MAXIMO_ARQUIVO) {
+        if (cobrancasCsv.getBytes(StandardCharsets.UTF_8).length > TAMANHO_MAXIMO_ARQUIVO
+                || extratoCsv.getBytes(StandardCharsets.UTF_8).length > TAMANHO_MAXIMO_ARQUIVO) {
             throw new Http.Erro(413, "Cada arquivo deve ter até 10 MB.");
         }
 
@@ -386,7 +402,8 @@ public final class ServidorWeb {
             if (repositorio != null) {
                 repositorio.salvar(registro, cobrancasCsv, extratoCsv);
             }
-            historico.add(registro);
+            resultados.put(registro.id(), registro);
+            historico.add(registro.resumoParaHistorico());
             auditoria.registrar(usuario.email(), ip, "CONCILIACAO_CRIADA",
                     registro.id() + " " + nomeCobrancas + " + " + nomeExtrato);
             Http.responderJson(troca, 201, registro.paraJson());
@@ -407,8 +424,10 @@ public final class ServidorWeb {
         return id;
     }
 
+    /** Também confere o disco: uma pasta corrompida, ignorada ao carregar, ainda ocupa o ID. */
     private boolean existe(String id) {
-        return historico.stream().anyMatch(r -> r.id().equals(id));
+        return historico.stream().anyMatch(r -> r.id().equals(id))
+                || (repositorio != null && Files.exists(repositorio.diretorio().resolve(id)));
     }
 
     private void exportarCsv(HttpExchange troca, ConciliacaoRegistrada registro, Usuario usuario, String ip)
@@ -422,8 +441,40 @@ public final class ServidorWeb {
     }
 
     private ConciliacaoRegistrada buscar(String id) {
-        return historico.stream().filter(r -> r.id().equals(id)).findFirst()
-                .orElseThrow(() -> new Http.Erro(404, "Conciliação não encontrada."));
+        ConciliacaoRegistrada emMemoria = resultados.get(id);
+        if (emMemoria != null) {
+            return emMemoria;
+        }
+        if (repositorio == null || historico.stream().noneMatch(r -> r.id().equals(id))) {
+            throw new Http.Erro(404, "Conciliação não encontrada.");
+        }
+        ConciliacaoRegistrada carregada;
+        try {
+            carregada = repositorio.carregar(id).orElseThrow(() -> new Http.Erro(404, "Conciliação não encontrada."));
+        } catch (Http.Erro e) {
+            throw e;
+        } catch (RuntimeException e) {
+            System.err.println("Aviso: não foi possível abrir a conciliação " + id + ": " + e.getMessage());
+            throw new Http.Erro(500, "Os arquivos salvos desta conciliação estão danificados. Restaure um backup ou "
+                    + "faça a conciliação de novo.");
+        }
+        resultados.put(id, carregada);
+        return carregada;
+    }
+
+    /** Mapa que guarda só as {@code limite} conciliações usadas mais recentemente. */
+    private static final class CacheRecentes extends LinkedHashMap<String, ConciliacaoRegistrada> {
+        private final int limite;
+
+        CacheRecentes(int limite) {
+            super(16, 0.75f, true);
+            this.limite = limite;
+        }
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, ConciliacaoRegistrada> maisAntiga) {
+            return size() > limite;
+        }
     }
 
     private List<Cobranca> lerCobrancas(String conteudo, String nome) {
@@ -463,6 +514,11 @@ public final class ServidorWeb {
         Http.exigirMetodo(troca, "GET");
         String nome = caminho.substring(1);
         byte[] conteudo = nome.isEmpty() ? null : estatico.ler(nome);
+        if (conteudo == null && caminho.startsWith("/assets/")) {
+            // Arquivo de uma versão anterior (ex.: aba aberta antes de uma atualização): devolver o
+            // index.html aqui faria o navegador tentar rodar HTML como JavaScript.
+            throw new Http.Erro(404, "Arquivo não encontrado.");
+        }
         if (conteudo == null) {
             nome = "index.html"; // rotas da SPA
             conteudo = estatico.ler(nome);
@@ -473,6 +529,9 @@ public final class ServidorWeb {
         String extensao = nome.substring(nome.lastIndexOf('.') + 1);
         if (caminho.startsWith("/assets/")) {
             troca.getResponseHeaders().set("Cache-Control", "public, max-age=31536000, immutable");
+        } else {
+            // index.html e demais arquivos sem hash no nome: sempre revalidar, para uma atualização valer logo.
+            troca.getResponseHeaders().set("Cache-Control", "no-cache");
         }
         Http.responder(troca, 200, TIPOS_CONTEUDO.getOrDefault(extensao, "application/octet-stream"), conteudo);
     }

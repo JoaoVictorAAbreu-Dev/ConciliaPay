@@ -64,6 +64,31 @@ class HistoricoPersistenteTest {
     }
 
     @Test
+    void listaDoHistoricoUsaOsMetadadosSemReprocessarOsCsvs() throws Exception {
+        ServidorWeb primeiro = novoServidor();
+        String id;
+        try {
+            String criada = ClienteTeste.logado(primeiro, "ana@empresa.com", Usuario.Papel.ADMIN)
+                    .post("/api/conciliacoes", form("cobrancas", COBRANCAS, "extrato", EXTRATO)).body();
+            id = ClienteTeste.campo(criada, "id");
+        } finally {
+            primeiro.parar();
+        }
+        Path pasta = dados.resolve("conciliacoes").resolve(id);
+        assertTrue(Files.readString(pasta.resolve("conciliacao.properties")).contains("contagem.divergentes=1"));
+        // Se a lista dependesse dos CSVs, este arquivo inválido tiraria a conciliação do histórico.
+        Files.writeString(pasta.resolve("cobrancas.csv"), "arquivo estragado");
+
+        ServidorWeb segundo = novoServidor();
+        try {
+            String lista = ClienteTeste.logado(segundo, "ana@empresa.com", Usuario.Papel.ADMIN).get("/api/conciliacoes").body();
+            assertTrue(lista.contains("\"contagens\":{\"conciliadas\":1,\"divergentes\":1,\"orfas\":0,\"pendentes\":0}"), lista);
+        } finally {
+            segundo.parar();
+        }
+    }
+
+    @Test
     void pastaCorrompidaEIgnorada() throws Exception {
         Path corrompida = Files.createDirectories(dados.resolve("conciliacoes").resolve("deadbeef"));
         Files.writeString(corrompida.resolve("conciliacao.properties"), "id=deadbeef\n");

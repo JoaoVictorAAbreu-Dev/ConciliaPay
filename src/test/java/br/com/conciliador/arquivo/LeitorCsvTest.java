@@ -85,6 +85,24 @@ class LeitorCsvTest {
     }
 
     @Test
+    void deveLerCsvDoExcelEmWindows1252(@TempDir Path pasta) throws IOException {
+        Path arquivo = pasta.resolve("cobrancas.csv");
+        Files.write(arquivo, "id;valor;meio;data_vencimento;identificador\r\nC01;150,00;PIX;20/11/2026;cobrança-001\r\n"
+                .getBytes(LeitorCsv.WINDOWS_1252));
+
+        List<Cobranca> lidas = leitor.lerCobrancas(arquivo);
+
+        assertEquals("cobrança-001", lidas.getFirst().identificador());
+    }
+
+    @Test
+    void utf8ValidoContinuaSendoLidoComoUtf8() {
+        byte[] utf8 = "\uFEFFid;ação".getBytes(StandardCharsets.UTF_8);
+
+        assertEquals("\uFEFFid;ação", LeitorCsv.decodificar(utf8));
+    }
+
+    @Test
     void deveLerArquivoDoDisco(@TempDir Path pasta) throws IOException {
         Path arquivo = pasta.resolve("extrato.csv");
         Files.writeString(arquivo, """

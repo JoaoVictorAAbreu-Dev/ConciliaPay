@@ -43,15 +43,10 @@ record ConciliacaoRegistrada(
 ) {
 
     /** Versão resumida, usada na lista do histórico. */
-    Map<String, Object> paraResumoJson() {
-        Map<String, Object> json = cabecalho();
-        json.put("contagens", mapa(
-                "conciliadas", resultado.conciliadas().size(),
-                "divergentes", resultado.divergentes().size(),
-                "orfas", resultado.orfas().size(),
-                "pendentes", resultado.pendentes().size()
-        ));
-        return json;
+    ResumoConciliacao resumoParaHistorico() {
+        return new ResumoConciliacao(id, criadaEm, dataReferencia, tolerancia, arquivoCobrancas, arquivoExtrato,
+                criadaPor, resultado.conciliadas().size(), resultado.divergentes().size(),
+                resultado.orfas().size(), resultado.pendentes().size());
     }
 
     /** Versão completa, usada na tela de resultado. */
@@ -66,14 +61,7 @@ record ConciliacaoRegistrada(
     }
 
     private Map<String, Object> cabecalho() {
-        return mapa(
-                "id", id,
-                "criadaEm", criadaEm.toString(),
-                "dataReferencia", dataReferencia.toString(),
-                "tolerancia", moeda(tolerancia),
-                "criadaPor", criadaPor,
-                "arquivos", mapa("cobrancas", arquivoCobrancas, "extrato", arquivoExtrato)
-        );
+        return resumoParaHistorico().cabecalhoJson();
     }
 
     private Map<String, Object> resumo() {

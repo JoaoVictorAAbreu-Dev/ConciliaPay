@@ -8,9 +8,9 @@
 		-Server
 	}
 
-	# Dois CSVs de até 10 MB cada, codificados no formulário da conciliação.
+	# Dois CSVs de até 10 MB cada, codificados no formulário da conciliação (até 3x maiores).
 	request_body {
-		max_size 40MB
+		max_size 64MB
 	}
 
 	# O Caddy substitui o X-Forwarded-For que vier do cliente pelo IP real da conexão.

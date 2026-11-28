@@ -22,6 +22,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.regex.Pattern;
 
@@ -30,8 +31,9 @@ import java.util.regex.Pattern;
  *
  * <p>Cada conciliação vira uma pasta {@code <diretorio>/<id>/} com os dois CSVs enviados e um
  * {@code conciliacao.properties} com os metadados (data, nomes dos arquivos, tolerância e data de
- * referência). Ao carregar, o resultado é recalculado pelo {@link MotorConciliacao}, que é determinístico:
- * assim não é preciso um formato próprio para o resultado nem dependências de JSON.</p>
+ * referência, autor e quantidades por categoria). A lista do histórico usa só esses metadados; o resultado
+ * completo é recalculado pelo {@link MotorConciliacao} (determinístico) quando alguém abre a conciliação.
+ * Assim não é preciso um formato próprio para o resultado, e o histórico não precisa caber na memória.</p>
  */
 final class RepositorioConciliacoes {
 
@@ -100,6 +102,7 @@ final class RepositorioConciliacoes {
             }
             meta.setProperty("arquivoCobrancas", registro.arquivoCobrancas());
             meta.setProperty("arquivoExtrato", registro.arquivoExtrato());
+            gravarContagens(meta, registro.resumoParaHistorico());
             try (Writer saida = Files.newBufferedWriter(temporaria.resolve(METADADOS), StandardCharsets.UTF_8)) {
                 meta.store(saida, "Conciliação ConciliaPay");
             }
@@ -111,13 +114,15 @@ final class RepositorioConciliacoes {
     }
 
     /**
-     * Lê todas as conciliações salvas, da mais antiga para a mais recente. Pastas ilegíveis são
-     * ignoradas com um aviso, para um arquivo corrompido não derrubar o servidor.
+     * Resumos de todas as conciliações salvas, da mais antiga para a mais recente, sem ler os CSVs.
+     * Pastas ilegíveis são ignoradas com um aviso, para um arquivo corrompido não derrubar o servidor.
+     * Conciliações de versões anteriores (sem as quantidades nos metadados) são calculadas uma vez e
+     * ganham as quantidades no arquivo.
      */
-    List<ConciliacaoRegistrada> carregarTodas() {
-        List<ConciliacaoRegistrada> registros = new ArrayList<>();
+    List<ResumoConciliacao> carregarResumos() {
+        List<ResumoConciliacao> resumos = new ArrayList<>();
         if (!Files.isDirectory(diretorio)) {
-            return registros;
+            return resumos;
         }
         try (DirectoryStream<Path> pastas = Files.newDirectoryStream(diretorio)) {
             for (Path pasta : pastas) {
@@ -125,7 +130,7 @@ final class RepositorioConciliacoes {
                     continue;
                 }
                 try {
-                    registros.add(carregar(pasta));
+                    resumos.add(carregarResumo(pasta));
                 } catch (RuntimeException | IOException e) {
                     System.err.println("Aviso: conciliação ignorada em " + pasta + ": " + e.getMessage());
                 }
@@ -133,11 +138,49 @@ final class RepositorioConciliacoes {
         } catch (IOException e) {
             throw new UncheckedIOException("Não foi possível ler o histórico em " + diretorio + ".", e);
         }
-        registros.sort(Comparator.comparing(ConciliacaoRegistrada::criadaEm));
-        return registros;
+        resumos.sort(Comparator.comparing(ResumoConciliacao::criadaEm));
+        return resumos;
     }
 
-    private ConciliacaoRegistrada carregar(Path pasta) throws IOException {
+    /** Conciliação completa, recalculada a partir dos CSVs salvos; vazio se o ID não existe. */
+    Optional<ConciliacaoRegistrada> carregar(String id) {
+        if (!ID_VALIDO.matcher(id).matches()) {
+            return Optional.empty();
+        }
+        Path pasta = diretorio.resolve(id);
+        if (!Files.isRegularFile(pasta.resolve(METADADOS))) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(carregar(pasta, lerMetadados(pasta)));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Não foi possível ler a conciliação " + id + ".", e);
+        }
+    }
+
+    private ResumoConciliacao carregarResumo(Path pasta) throws IOException {
+        Properties meta = lerMetadados(pasta);
+        if (meta.getProperty("contagem.conciliadas") == null) {
+            ResumoConciliacao calculado = carregar(pasta, meta).resumoParaHistorico();
+            gravarContagens(meta, calculado);
+            ArquivosPrivados.gravarPropriedades(pasta.resolve(METADADOS), meta, "Conciliação ConciliaPay");
+            return calculado;
+        }
+        return new ResumoConciliacao(
+                meta.getProperty("id"),
+                LocalDateTime.parse(obrigatorio(meta, "criadaEm")),
+                LocalDate.parse(obrigatorio(meta, "dataReferencia")),
+                new BigDecimal(obrigatorio(meta, "tolerancia")),
+                obrigatorio(meta, "arquivoCobrancas"),
+                obrigatorio(meta, "arquivoExtrato"),
+                meta.getProperty("criadaPor"),
+                Integer.parseInt(obrigatorio(meta, "contagem.conciliadas")),
+                Integer.parseInt(obrigatorio(meta, "contagem.divergentes")),
+                Integer.parseInt(obrigatorio(meta, "contagem.orfas")),
+                Integer.parseInt(obrigatorio(meta, "contagem.pendentes")));
+    }
+
+    private static Properties lerMetadados(Path pasta) throws IOException {
         Properties meta = new Properties();
         try (Reader entrada = Files.newBufferedReader(pasta.resolve(METADADOS), StandardCharsets.UTF_8)) {
             meta.load(entrada);
@@ -146,6 +189,18 @@ final class RepositorioConciliacoes {
         if (!id.equals(pasta.getFileName().toString())) {
             throw new IOException("id '" + id + "' não corresponde à pasta.");
         }
+        return meta;
+    }
+
+    private static void gravarContagens(Properties meta, ResumoConciliacao resumo) {
+        meta.setProperty("contagem.conciliadas", String.valueOf(resumo.conciliadas()));
+        meta.setProperty("contagem.divergentes", String.valueOf(resumo.divergentes()));
+        meta.setProperty("contagem.orfas", String.valueOf(resumo.orfas()));
+        meta.setProperty("contagem.pendentes", String.valueOf(resumo.pendentes()));
+    }
+
+    private ConciliacaoRegistrada carregar(Path pasta, Properties meta) throws IOException {
+        String id = obrigatorio(meta, "id");
         String nomeCobrancas = obrigatorio(meta, "arquivoCobrancas");
         String nomeExtrato = obrigatorio(meta, "arquivoExtrato");
 

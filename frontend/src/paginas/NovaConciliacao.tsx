@@ -13,6 +13,19 @@ import { Campo } from '../componentes/Dialogo';
 import { useIcones } from '../icones';
 import { toleranciaParaCampo } from './Configuracoes';
 
+/**
+ * Texto do CSV: UTF-8 quando válido; senão Windows-1252, a codificação do "CSV (separado por vírgulas)"
+ * do Excel em português. Ler tudo como UTF-8 trocaria os acentos por "�". Mesma regra do LeitorCsv.
+ */
+async function lerTexto(arquivo: File): Promise<string> {
+  const bytes = await arquivo.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
 /** Hoje no fuso de Brasília, no formato aaaa-mm-dd do campo de data. */
 function hojeEmBrasilia() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -199,11 +212,16 @@ export function NovaConciliacao() {
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [tolerancia, setTolerancia] = useState('0,00');
   const [dataReferencia, setDataReferencia] = useState(hojeEmBrasilia);
+  const toleranciaEditada = useRef(false);
+  // Última escolha de arquivo por cartão: uma validação lenta não pode sobrescrever um arquivo escolhido depois.
+  const escolhas = useRef<Record<TipoArquivo, number>>({ cobrancas: 0, extrato: 0 });
 
   useEffect(() => {
-    // Começa com a tolerância padrão da empresa (Configurações); se falhar, fica 0,00.
+    // Começa com a tolerância padrão da empresa (Configurações), sem apagar o que a pessoa já digitou.
     buscarConfiguracoes()
-      .then((c) => setTolerancia(toleranciaParaCampo(c.toleranciaPadrao)))
+      .then((c) => {
+        if (!toleranciaEditada.current) setTolerancia(toleranciaParaCampo(c.toleranciaPadrao));
+      })
       .catch(() => {});
   }, []);
 
@@ -212,6 +230,8 @@ export function NovaConciliacao() {
 
   const receberArquivo = async (tipo: TipoArquivo, arquivo: File) => {
     setErroGeral(null);
+    const escolha = ++escolhas.current[tipo];
+    const atual = () => escolhas.current[tipo] === escolha;
     const nome = arquivo.name;
     if (!nome.toLowerCase().endsWith('.csv')) {
       atualizar(tipo, { estado: 'erro', nome, erro: { mensagem: `${nome}: envie um arquivo .csv.` } });
@@ -223,12 +243,12 @@ export function NovaConciliacao() {
     }
     atualizar(tipo, { estado: 'validando', nome });
     try {
-      const conteudo = await arquivo.text();
+      const conteudo = await lerTexto(arquivo);
       const { registros } = await validarArquivo(tipo, nome, conteudo);
-      atualizar(tipo, { estado: 'carregada', nome, conteudo, registros });
+      if (atual()) atualizar(tipo, { estado: 'carregada', nome, conteudo, registros });
     } catch (e) {
       const erro = e instanceof ErroApi ? e.erro : { mensagem: `${nome}: não foi possível ler o arquivo.` };
-      atualizar(tipo, { estado: 'erro', nome, erro });
+      if (atual()) atualizar(tipo, { estado: 'erro', nome, erro });
     }
   };
 
@@ -302,7 +322,10 @@ export function NovaConciliacao() {
           rotulo="Tolerância (R$)"
           inputMode="decimal"
           value={tolerancia}
-          onChange={(e) => setTolerancia(e.target.value)}
+          onChange={(e) => {
+            toleranciaEditada.current = true;
+            setTolerancia(e.target.value);
+          }}
           ajuda="Diferença aceita como conciliada."
         />
         <Campo

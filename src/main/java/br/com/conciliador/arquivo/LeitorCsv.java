@@ -8,7 +8,12 @@ import br.com.conciliador.validacao.ValidacaoConciliacaoException;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
+import java.io.StringReader;
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -58,15 +63,30 @@ public final class LeitorCsv {
     /** {@code 1.500}: pode ser mil e quinhentos (BR) ou 1,5 com 3 casas; rejeitado por segurança. */
     private static final Pattern VALOR_AMBIGUO = Pattern.compile("-?\\d{1,3}(\\.\\d{3})+");
 
+    /** Windows-1252: codificação em que o Excel em português salva "CSV (separado por vírgulas)". */
+    static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
+
     public List<Cobranca> lerCobrancas(Path arquivo) throws IOException {
-        try (Reader reader = Files.newBufferedReader(arquivo, StandardCharsets.UTF_8)) {
-            return lerCobrancas(reader, arquivo.toString());
-        }
+        return lerCobrancas(new StringReader(decodificar(Files.readAllBytes(arquivo))), arquivo.toString());
     }
 
     public List<Transacao> lerTransacoes(Path arquivo) throws IOException {
-        try (Reader reader = Files.newBufferedReader(arquivo, StandardCharsets.UTF_8)) {
-            return lerTransacoes(reader, arquivo.toString());
+        return lerTransacoes(new StringReader(decodificar(Files.readAllBytes(arquivo))), arquivo.toString());
+    }
+
+    /**
+     * UTF-8 quando o arquivo é UTF-8 válido; senão, Windows-1252 (o padrão do Excel no Brasil), em vez de
+     * falhar ou trocar os acentos por caracteres inválidos.
+     */
+    public static String decodificar(byte[] conteudo) {
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(conteudo))
+                    .toString();
+        } catch (CharacterCodingException e) {
+            return new String(conteudo, WINDOWS_1252);
         }
     }
 
