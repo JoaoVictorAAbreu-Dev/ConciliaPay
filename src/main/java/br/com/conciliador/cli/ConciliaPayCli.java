@@ -12,18 +12,20 @@ import br.com.conciliador.validacao.ValidacaoConciliacaoException;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.io.Writer;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Ponto de entrada de linha de comando.
  *
  * <pre>
- * java -jar conciliador-pagamentos.jar &lt;cobrancas.csv&gt; &lt;extrato.csv&gt; [--saida resultado.csv]
+ * java -jar conciliador-pagamentos.jar &lt;cobrancas.csv&gt; &lt;extrato.csv&gt; [--saida resultado.csv] [--tolerancia 0,05]
  * </pre>
  *
  * <p>Códigos de saída: {@value #SUCESSO} sucesso, {@value #ERRO_ARQUIVO} erro de leitura ou validação,
@@ -36,16 +38,16 @@ public final class ConciliaPayCli {
     public static final int ERRO_USO = 2;
 
     private static final String USO = """
-            Uso: java -jar conciliador-pagamentos.jar <cobrancas.csv> <extrato.csv> [--saida resultado.csv]
+            Uso: java -jar conciliador-pagamentos.jar <cobrancas.csv> <extrato.csv> [--saida resultado.csv] [--tolerancia 0,05]
 
               cobrancas.csv  colunas: id;valor;meio;data_vencimento;identificador
               extrato.csv    colunas: id;valor;meio;data_pagamento;identificador
               --saida        grava todas as linhas classificadas em CSV
+              --tolerancia   diferença máxima em R$ aceita como conciliada (padrão: 0)
               --ajuda        mostra esta mensagem
             """;
 
     private final LeitorCsv leitor = new LeitorCsv();
-    private final MotorConciliacao motor = new MotorConciliacao();
     private final RelatorioConciliacao relatorio = new RelatorioConciliacao();
 
     public static void main(String[] args) {
@@ -69,7 +71,8 @@ public final class ConciliaPayCli {
         try {
             List<Cobranca> cobrancas = leitor.lerCobrancas(argumentos.cobrancas());
             List<Transacao> transacoes = leitor.lerTransacoes(argumentos.extrato());
-            ResultadoConciliacao resultado = motor.conciliar(cobrancas, transacoes);
+            ResultadoConciliacao resultado = new MotorConciliacao(argumentos.tolerancia())
+                    .conciliar(cobrancas, transacoes);
 
             out.print(relatorio.gerarResumo(resultado));
 
@@ -97,16 +100,19 @@ public final class ConciliaPayCli {
         }
     }
 
-    private record Argumentos(Path cobrancas, Path extrato, Path saida, boolean ajuda) {
+    private record Argumentos(Path cobrancas, Path extrato, Path saida, BigDecimal tolerancia, boolean ajuda) {
+
+        private static final Pattern TOLERANCIA = Pattern.compile("\\d+([.,]\\d{1,2})?");
 
         static Argumentos interpretar(String[] args) {
             Path saida = null;
+            BigDecimal tolerancia = null;
             List<String> posicionais = new ArrayList<>();
             for (int i = 0; i < args.length; i++) {
                 String arg = args[i];
                 switch (arg) {
                     case "-h", "--ajuda", "--help" -> {
-                        return new Argumentos(null, null, null, true);
+                        return new Argumentos(null, null, null, null, true);
                     }
                     case "-o", "--saida" -> {
                         if (i + 1 >= args.length) {
@@ -116,6 +122,15 @@ public final class ConciliaPayCli {
                             throw new IllegalArgumentException("arquivo de saída informado mais de uma vez.");
                         }
                         saida = Path.of(args[++i]);
+                    }
+                    case "-t", "--tolerancia" -> {
+                        if (i + 1 >= args.length) {
+                            throw new IllegalArgumentException("'" + arg + "' exige um valor, ex.: 0,05.");
+                        }
+                        if (tolerancia != null) {
+                            throw new IllegalArgumentException("tolerância informada mais de uma vez.");
+                        }
+                        tolerancia = interpretarTolerancia(args[++i]);
                     }
                     default -> {
                         if (arg.startsWith("-")) {
@@ -134,7 +149,15 @@ public final class ConciliaPayCli {
                 throw new IllegalArgumentException("o arquivo de saída não pode ser um dos arquivos de entrada ("
                         + saida + ").");
             }
-            return new Argumentos(cobrancas, extrato, saida, false);
+            return new Argumentos(cobrancas, extrato, saida, tolerancia == null ? BigDecimal.ZERO : tolerancia, false);
+        }
+
+        private static BigDecimal interpretarTolerancia(String valor) {
+            if (!TOLERANCIA.matcher(valor).matches()) {
+                throw new IllegalArgumentException("tolerância inválida '" + valor
+                        + "' (use um valor não negativo com até 2 casas, ex.: 0,05).");
+            }
+            return new BigDecimal(valor.replace(',', '.'));
         }
 
         /** Compara pelo caminho normalizado e, se os dois existirem, pelo arquivo real (cobre links simbólicos). */

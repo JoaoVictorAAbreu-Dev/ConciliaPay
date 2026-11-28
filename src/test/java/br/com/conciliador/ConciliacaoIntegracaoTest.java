@@ -4,6 +4,8 @@ import br.com.conciliador.dominio.Cobranca;
 import br.com.conciliador.dominio.Conciliada;
 import br.com.conciliador.dominio.Divergente;
 import br.com.conciliador.dominio.MeioPagamento;
+import br.com.conciliador.dominio.MotivoOrfa;
+import br.com.conciliador.dominio.Orfa;
 import br.com.conciliador.dominio.ResultadoConciliacao;
 import br.com.conciliador.dominio.Transacao;
 import br.com.conciliador.servico.MotorConciliacao;
@@ -13,7 +15,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -87,6 +91,13 @@ class ConciliacaoIntegracaoTest {
         assertEquals(4, resultado.divergentes().size());
         assertEquals(5, resultado.pendentes().size());
         assertEquals(8, resultado.orfas().size());
+
+        // T15 duplica o pagamento de pix-02, T16 usa meio diferente da cobrança C19, as demais não têm cobrança
+        Map<MotivoOrfa, List<String>> orfasPorMotivo = resultado.orfas().stream().collect(Collectors.groupingBy(
+                Orfa::motivo, Collectors.mapping(o -> o.transacao().id(), Collectors.toList())));
+        assertEquals(List.of("T15"), orfasPorMotivo.get(MotivoOrfa.PAGAMENTO_DUPLICADO));
+        assertEquals(List.of("T16"), orfasPorMotivo.get(MotivoOrfa.MEIO_DIVERGENTE));
+        assertEquals(6, orfasPorMotivo.get(MotivoOrfa.SEM_COBRANCA).size());
 
         long atrasadas = resultado.conciliadas().stream().filter(Conciliada::pagoAtrasado).count();
         long emDia = resultado.conciliadas().stream().filter(c -> !c.pagoAtrasado()).count();

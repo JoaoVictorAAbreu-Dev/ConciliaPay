@@ -4,6 +4,8 @@ import br.com.conciliador.dominio.ChaveConciliacao;
 import br.com.conciliador.dominio.Cobranca;
 import br.com.conciliador.dominio.Conciliada;
 import br.com.conciliador.dominio.Divergente;
+import br.com.conciliador.dominio.MeioPagamento;
+import br.com.conciliador.dominio.MotivoOrfa;
 import br.com.conciliador.dominio.Orfa;
 import br.com.conciliador.dominio.Pendente;
 import br.com.conciliador.dominio.ResultadoConciliacao;
@@ -11,22 +13,51 @@ import br.com.conciliador.dominio.Transacao;
 import br.com.conciliador.validacao.ValidadorConciliacao;
 
 import java.math.BigDecimal;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
-import java.util.HashMap;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * Motor responsável por casar transações recebidas no extrato bancário com cobranças internas.
+ *
+ * <p>O casamento acontece em três rodadas, sempre entre cobrança e transação de mesma chave
+ * ({@link ChaveConciliacao}), e cada transação é usada no máximo uma vez:</p>
+ * <ol>
+ *     <li><b>Valor exato</b>: garante que um valor exato nunca seja "roubado" por outra cobrança da mesma chave.</li>
+ *     <li><b>Dentro da tolerância</b>: escolhe a transação de menor diferença.</li>
+ *     <li><b>Qualquer valor</b>: as cobranças restantes ficam com a primeira transação disponível e viram divergência.</li>
+ * </ol>
+ * <p>Cobranças sem transação ficam pendentes; transações não usadas viram órfãs, com o {@link MotivoOrfa}.</p>
  */
 public class MotorConciliacao {
 
+    private final BigDecimal tolerancia;
+
+    /** Motor sem tolerância: apenas valores idênticos são conciliados. */
+    public MotorConciliacao() {
+        this(BigDecimal.ZERO);
+    }
+
+    /**
+     * @param tolerancia diferença absoluta máxima (inclusive) aceita como conciliada, ex.: {@code 0.05}
+     */
+    public MotorConciliacao(BigDecimal tolerancia) {
+        ValidadorConciliacao.validarValorMonetarioNaoNegativo(tolerancia, "tolerancia");
+        this.tolerancia = tolerancia;
+    }
+
+    public BigDecimal tolerancia() {
+        return tolerancia;
+    }
+
     /**
      * Executa a conciliação entre as cobranças esperadas e as transações recebidas.
-     *
-     * <p>Garante que cada transação do extrato seja associada a no máximo uma cobrança.</p>
+     * As listas do resultado seguem a ordem das cobranças (e do extrato, para órfãs).
      *
      * @param cobrancas  lista de cobranças internas
      * @param transacoes lista de transações do extrato bancário
@@ -36,78 +67,78 @@ public class MotorConciliacao {
         ValidadorConciliacao.validarListaNaoNulaSemElementosNulos(cobrancas, "cobrancas");
         ValidadorConciliacao.validarListaNaoNulaSemElementosNulos(transacoes, "transacoes");
 
-        Map<ChaveConciliacao, Deque<Integer>> indicesPorChave = indexarTransacoes(transacoes);
-        boolean[] transacaoUsada = new boolean[transacoes.size()];
+        ExtratoDisponivel extrato = new ExtratoDisponivel(transacoes);
+        Transacao[] casamentos = new Transacao[cobrancas.size()];
 
+        for (Rodada rodada : Rodada.values()) {
+            for (int i = 0; i < cobrancas.size(); i++) {
+                if (casamentos[i] == null) {
+                    casamentos[i] = buscar(extrato, cobrancas.get(i), rodada).orElse(null);
+                }
+            }
+        }
+
+        return montarResultado(cobrancas, casamentos, extrato.restantes());
+    }
+
+    private enum Rodada { VALOR_EXATO, DENTRO_DA_TOLERANCIA, QUALQUER_VALOR }
+
+    private Optional<Transacao> buscar(ExtratoDisponivel extrato, Cobranca cobranca, Rodada rodada) {
+        Comparator<Transacao> menorDiferenca = Comparator.comparing(t -> diferencaAbsoluta(cobranca, t));
+        Comparator<Transacao> ordemDoExtrato = (a, b) -> 0;
+        Predicate<Transacao> criterio = switch (rodada) {
+            case VALOR_EXATO -> t -> diferencaAbsoluta(cobranca, t).signum() == 0;
+            case DENTRO_DA_TOLERANCIA -> t -> dentroDaTolerancia(cobranca, t);
+            case QUALQUER_VALOR -> t -> true;
+        };
+        Comparator<Transacao> preferencia = rodada == Rodada.DENTRO_DA_TOLERANCIA ? menorDiferenca : ordemDoExtrato;
+        return extrato.consumir(cobranca.chave(), criterio, preferencia);
+    }
+
+    private ResultadoConciliacao montarResultado(
+            List<Cobranca> cobrancas,
+            Transacao[] casamentos,
+            List<Transacao> naoUtilizadas
+    ) {
         List<Conciliada> conciliadas = new ArrayList<>();
         List<Divergente> divergentes = new ArrayList<>();
         List<Pendente> pendentes = new ArrayList<>();
 
-        for (Cobranca cobranca : cobrancas) {
-            Integer indiceTransacao = consumirProximaTransacaoDisponivel(
-                    indicesPorChave.get(cobranca.chave()),
-                    transacaoUsada
-            );
-
-            if (indiceTransacao == null) {
+        for (int i = 0; i < cobrancas.size(); i++) {
+            Cobranca cobranca = cobrancas.get(i);
+            Transacao transacao = casamentos[i];
+            if (transacao == null) {
                 pendentes.add(new Pendente(cobranca));
-                continue;
+            } else if (dentroDaTolerancia(cobranca, transacao)) {
+                conciliadas.add(new Conciliada(cobranca, transacao));
+            } else {
+                divergentes.add(new Divergente(cobranca, transacao));
             }
-
-            Transacao transacao = transacoes.get(indiceTransacao);
-            classificarCasamento(cobranca, transacao, conciliadas, divergentes);
         }
 
-        List<Orfa> orfas = coletarTransacoesOrfas(transacoes, transacaoUsada);
+        Set<ChaveConciliacao> chavesCobradas = cobrancas.stream().map(Cobranca::chave).collect(Collectors.toSet());
+        List<Orfa> orfas = naoUtilizadas.stream()
+                .map(transacao -> new Orfa(transacao, motivoOrfa(transacao, chavesCobradas)))
+                .toList();
+
         return new ResultadoConciliacao(conciliadas, divergentes, orfas, pendentes);
     }
 
-    private Map<ChaveConciliacao, Deque<Integer>> indexarTransacoes(List<Transacao> transacoes) {
-        Map<ChaveConciliacao, Deque<Integer>> indicesPorChave = new HashMap<>();
-        for (int i = 0; i < transacoes.size(); i++) {
-            ChaveConciliacao chave = transacoes.get(i).chave();
-            indicesPorChave.computeIfAbsent(chave, ignored -> new ArrayDeque<>()).addLast(i);
+    private static MotivoOrfa motivoOrfa(Transacao transacao, Set<ChaveConciliacao> chavesCobradas) {
+        if (chavesCobradas.contains(transacao.chave())) {
+            return MotivoOrfa.PAGAMENTO_DUPLICADO;
         }
-        return indicesPorChave;
+        boolean existeEmOutroMeio = Arrays.stream(MeioPagamento.values())
+                .filter(meio -> meio != transacao.meio())
+                .anyMatch(meio -> chavesCobradas.contains(new ChaveConciliacao(meio, transacao.identificador())));
+        return existeEmOutroMeio ? MotivoOrfa.MEIO_DIVERGENTE : MotivoOrfa.SEM_COBRANCA;
     }
 
-    private Integer consumirProximaTransacaoDisponivel(Deque<Integer> filaIndices, boolean[] transacaoUsada) {
-        if (filaIndices == null) {
-            return null;
-        }
-        while (!filaIndices.isEmpty()) {
-            int indice = filaIndices.pollFirst();
-            if (!transacaoUsada[indice]) {
-                transacaoUsada[indice] = true;
-                return indice;
-            }
-        }
-        return null;
+    private boolean dentroDaTolerancia(Cobranca cobranca, Transacao transacao) {
+        return diferencaAbsoluta(cobranca, transacao).compareTo(tolerancia) <= 0;
     }
 
-    private void classificarCasamento(
-            Cobranca cobranca,
-            Transacao transacao,
-            List<Conciliada> conciliadas,
-            List<Divergente> divergentes
-    ) {
-        if (transacao.valor().compareTo(cobranca.valor()) == 0) {
-            boolean pagoAtrasado = transacao.dataPagamento().isAfter(cobranca.dataVencimento());
-            conciliadas.add(new Conciliada(cobranca, transacao, pagoAtrasado));
-            return;
-        }
-
-        BigDecimal diferenca = transacao.valor().subtract(cobranca.valor());
-        divergentes.add(new Divergente(cobranca, transacao, diferenca));
-    }
-
-    private List<Orfa> coletarTransacoesOrfas(List<Transacao> transacoes, boolean[] transacaoUsada) {
-        List<Orfa> orfas = new ArrayList<>();
-        for (int i = 0; i < transacoes.size(); i++) {
-            if (!transacaoUsada[i]) {
-                orfas.add(new Orfa(transacoes.get(i)));
-            }
-        }
-        return orfas;
+    private static BigDecimal diferencaAbsoluta(Cobranca cobranca, Transacao transacao) {
+        return transacao.valor().subtract(cobranca.valor()).abs();
     }
 }

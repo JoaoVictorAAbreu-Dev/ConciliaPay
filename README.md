@@ -4,21 +4,42 @@ Motor de conciliação de pagamentos em Java 21 (biblioteca pura com Maven e JUn
 
 ## Estrutura do Projeto
 
-- `br.com.conciliador.dominio`: modelos imutáveis (`Cobranca`, `Transacao`, `MeioPagamento`, `ChaveConciliacao`, `Conciliada`, `Divergente`, `Orfa`, `Pendente`, `ResultadoConciliacao`).
+- `br.com.conciliador.dominio`: modelos imutáveis (`Cobranca`, `Transacao`, `MeioPagamento`, `ChaveConciliacao`, `Casamento` → `Conciliada`/`Divergente`, `Orfa` + `MotivoOrfa`, `Pendente`, `TipoDivergencia`, `ResultadoConciliacao`).
 - `br.com.conciliador.validacao`: validação centralizada (`ValidadorConciliacao`, `ValidacaoConciliacaoException`).
 - `br.com.conciliador.servico`: motor de conciliação (`MotorConciliacao`).
 - `br.com.conciliador.arquivo`: leitura de CSV (`LeitorCsv`) e relatórios (`RelatorioConciliacao`).
 - `br.com.conciliador.cli`: linha de comando (`ConciliaPayCli`).
 - `exemplos/`: arquivos CSV de exemplo para testar a linha de comando.
 
-## Regras Implementadas
+## Regras de Negócio
 
-1. Casamento exato por `(meio, identificador)` (`PIX` ou `BOLETO` + `txid` ou código de barras).
-2. Divergência de valor gera `Divergente` com `diferenca = transacao.valor().subtract(cobranca.valor())`.
-3. Pagamentos com `dataPagamento` posterior a `dataVencimento` são marcados em `Conciliada` com `pagoAtrasado = true`.
-4. Todos os valores monetários utilizam `BigDecimal` (comparação numérica via `compareTo`).
-5. Entradas inválidas (valores negativos, campos nulos ou identificadores/IDs vazios) lançam `ValidacaoConciliacaoException`.
-6. Cada transação do extrato é consumida no máximo uma vez, impedindo reutilização em duas cobranças.
+**Casamento**
+1. Cobrança e transação só casam com a mesma chave: meio de pagamento (`PIX` ou `BOLETO`) + identificador.
+2. Cada transação do extrato é usada no máximo uma vez.
+3. O casamento é feito em três rodadas, para que um valor exato nunca seja "roubado" por outra cobrança da mesma chave:
+   1. valor exato;
+   2. dentro da tolerância (escolhe a transação de menor diferença);
+   3. qualquer valor (vira divergência, com a primeira transação disponível na ordem do extrato).
+
+**Identificadores**
+4. Pix: o `txid` diferencia maiúsculas de minúsculas; só os espaços nas pontas são ignorados.
+5. Boleto numérico: a formatação (pontos, espaços, hífens) é ignorada e a linha digitável é convertida para o código de barras de 44 dígitos, tanto a bancária (47 dígitos) quanto a de arrecadação/concessionárias (48 dígitos, iniciada por 8). Assim a cobrança emitida com a linha digitável casa com o pagamento registrado pelo código de barras. Os dígitos verificadores não são conferidos.
+6. Boleto com identificador não numérico (código interno) é comparado como está.
+
+**Classificação**
+7. `Conciliada`: valor igual ou com diferença absoluta até a tolerância (padrão R$ 0,00; `--tolerancia` na linha de comando ou `new MotorConciliacao(tolerancia)` na biblioteca). `dentroDaTolerancia()` indica quando o valor não era idêntico.
+8. `Divergente`: valor fora da tolerância. `diferenca()` = recebido - esperado, e `tipo()` = `PAGO_A_MENOR` ou `PAGO_A_MAIOR`.
+9. Atraso: `diasAtraso()` = dias corridos entre o vencimento e o pagamento (zero se pago em dia ou adiantado), e `pagoAtrasado()` = `diasAtraso() > 0`. Vale para conciliadas e divergentes.
+10. `Orfa`: transação não usada, com `motivo()`:
+    - `PAGAMENTO_DUPLICADO`: a cobrança da mesma chave já foi quitada por outra transação;
+    - `MEIO_DIVERGENTE`: existe cobrança com o mesmo identificador em outro meio;
+    - `SEM_COBRANCA`: nenhuma cobrança com esse identificador.
+11. `Pendente`: cobrança sem transação.
+
+**Integridade**
+12. Valores monetários em `BigDecimal`, comparados numericamente (`100.0` = `100.00`).
+13. Entradas inválidas (valor negativo, campo nulo, ID ou identificador vazio) lançam `ValidacaoConciliacaoException`.
+14. Diferença e atraso são sempre calculados a partir dos dados, e não informados de fora. `Conciliada` e `Divergente` rejeitam pares com chaves diferentes, e `Divergente` rejeita valores iguais.
 
 ## Como Rodar os Testes
 
@@ -35,6 +56,9 @@ Gere o jar e rode passando o arquivo de cobranças e o extrato:
 ```bash
 mvn package
 java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar exemplos/cobrancas.csv exemplos/extrato.csv --saida resultado.csv
+
+# aceitando até 5 centavos de diferença como conciliado
+java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar exemplos/cobrancas.csv exemplos/extrato.csv --tolerancia 0,05
 ```
 
 O resumo sai no terminal:
@@ -49,7 +73,7 @@ Pendentes:      2   a receber R$ 365,00
 ```
 
 Com `--saida` (ou `-o`), todas as linhas classificadas são gravadas em CSV, com as colunas
-`status;id_cobranca;id_transacao;meio;identificador;valor_esperado;valor_recebido;diferenca;data_vencimento;data_pagamento;pago_atrasado`.
+`status;id_cobranca;id_transacao;meio;identificador;valor_esperado;valor_recebido;diferenca;data_vencimento;data_pagamento;pago_atrasado;dias_atraso;observacao`. A `observacao` traz o tipo da divergência, o motivo da órfã ou `DENTRO_DA_TOLERANCIA`.
 
 No CSV de saída, campos com `;` ou aspas vêm entre aspas, e textos iniciados por `=`, `+`, `-` ou `@` recebem um `'` na frente para não virarem fórmula no Excel. O arquivo de saída não pode ser um dos arquivos de entrada.
 
@@ -100,7 +124,7 @@ public class ExemploUso {
         ResultadoConciliacao resultado = motor.conciliar(cobrancas, extrato);
 
         System.out.println("Conciliadas: " + resultado.conciliadas().size()); // 1 (pagoAtrasado = true)
-        System.out.println("Divergentes: " + resultado.divergentes().size()); // 1 (diferenca = -10.00)
+        System.out.println("Divergentes: " + resultado.divergentes().size()); // 1 (diferenca() = -10.00, PAGO_A_MENOR)
         System.out.println("Órfãs: " + resultado.orfas().size());             // 0
         System.out.println("Pendentes: " + resultado.pendentes().size());     // 0
     }

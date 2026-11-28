@@ -45,9 +45,9 @@ class RelatorioConciliacaoTest {
         assertTrue(resumo.contains("Órfãs:          1   recebido sem cobrança R$ 42,00"), resumo);
         assertTrue(resumo.contains("Pendentes:      1   a receber R$ 80,00"), resumo);
 
-        assertTrue(resumo.contains("C2 <- T2  BOLETO bol-2  esperado 200,00  recebido 190,00  diferença -10,00"), resumo);
-        assertTrue(resumo.contains("C1 <- T1  venceu 2026-11-20  pago 2026-11-23"), resumo);
-        assertTrue(resumo.contains("T9  PIX desconhecido  R$ 42,00"), resumo);
+        assertTrue(resumo.contains("C2 <- T2  BOLETO bol-2  esperado 200,00  recebido 190,00  diferença -10,00 (pago a menor)"), resumo);
+        assertTrue(resumo.contains("C1 <- T1  venceu 2026-11-20  pago 2026-11-23  (3 dias)"), resumo);
+        assertTrue(resumo.contains("T9  PIX desconhecido  R$ 42,00  em 2026-11-20  (sem cobrança correspondente)"), resumo);
         assertTrue(resumo.contains("C3  PIX pix-3  R$ 80,00  vence 2026-11-20"), resumo);
     }
 
@@ -67,10 +67,10 @@ class RelatorioConciliacaoTest {
         List<String> linhas = saida.toString().lines().toList();
         assertEquals(List.of(
                 RelatorioConciliacao.CABECALHO_CSV,
-                "CONCILIADA;C1;T1;PIX;pix-1;1500.00;1500.00;0;2026-11-20;2026-11-23;true",
-                "DIVERGENTE;C2;T2;BOLETO;bol-2;200.00;190.00;-10.00;2026-11-20;2026-11-20;false",
-                "ORFA;;T9;PIX;desconhecido;;42.00;;;2026-11-20;",
-                "PENDENTE;C3;;PIX;pix-3;80.00;;;2026-11-20;;"
+                "CONCILIADA;C1;T1;PIX;pix-1;1500.00;1500.00;0.00;2026-11-20;2026-11-23;true;3;",
+                "DIVERGENTE;C2;T2;BOLETO;bol-2;200.00;190.00;-10.00;2026-11-20;2026-11-20;false;0;PAGO_A_MENOR",
+                "ORFA;;T9;PIX;desconhecido;;42.00;;;2026-11-20;;;SEM_COBRANCA",
+                "PENDENTE;C3;;PIX;pix-3;80.00;;;2026-11-20;;;;"
         ), linhas);
     }
 
@@ -82,7 +82,7 @@ class RelatorioConciliacaoTest {
         StringWriter saida = new StringWriter();
         relatorio.exportarCsv(resultado, saida);
 
-        assertEquals("PENDENTE;C1;;PIX;\"a;b\"\"c\";10.00;;;2026-11-20;;", saida.toString().lines().toList().get(1));
+        assertEquals("PENDENTE;C1;;PIX;\"a;b\"\"c\";10.00;;;2026-11-20;;;;", saida.toString().lines().toList().get(1));
     }
 
     @Test
@@ -94,7 +94,7 @@ class RelatorioConciliacaoTest {
         StringWriter saida = new StringWriter();
         relatorio.exportarCsv(resultado, saida);
 
-        assertEquals("DIVERGENTE;'=1+1;'+T1;PIX;'@SUM(A1);10.00;5.00;-5.00;2026-11-20;2026-11-20;false",
+        assertEquals("DIVERGENTE;'=1+1;'+T1;PIX;'@SUM(A1);10.00;5.00;-5.00;2026-11-20;2026-11-20;false;0;PAGO_A_MENOR",
                 saida.toString().lines().toList().get(1));
     }
 

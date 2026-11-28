@@ -1,5 +1,6 @@
 package br.com.conciliador.validacao;
 
+import br.com.conciliador.dominio.ChaveConciliacao;
 import br.com.conciliador.dominio.MeioPagamento;
 
 import java.math.BigDecimal;
@@ -60,6 +61,15 @@ public final class ValidadorConciliacao {
         validarMeio(meio);
         validarData(data, nomeCampoData);
         validarTextoObrigatorio(identificador, "identificador");
+    }
+
+    public static void validarMesmaChave(ChaveConciliacao chaveCobranca, ChaveConciliacao chaveTransacao) {
+        if (!chaveCobranca.equals(chaveTransacao)) {
+            throw new ValidacaoConciliacaoException(
+                    "Cobrança e transação com chaves diferentes não podem ser casadas: "
+                            + chaveCobranca + " x " + chaveTransacao
+            );
+        }
     }
 
     public static <T> void validarListaNaoNulaSemElementosNulos(List<T> itens, String nomeLista) {

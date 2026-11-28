@@ -84,6 +84,28 @@ class ConciliaPayCliTest {
     }
 
     @Test
+    void toleranciaDeveConciliarDiferencaDeCentavos() throws IOException {
+        Path extratoComCentavos = arquivo("extrato.csv", """
+                id;valor;meio;data_pagamento;identificador
+                T1;149,98;PIX;2026-11-20;txid-123
+                """);
+
+        assertEquals(ConciliaPayCli.SUCESSO, executar(cobrancasValidas().toString(), extratoComCentavos.toString(),
+                "--tolerancia", "0,05"), erro());
+        assertTrue(saida().contains("Conciliadas:    1"), saida());
+        assertTrue(saida().contains("1 dentro da tolerância"), saida());
+    }
+
+    @Test
+    void deveRecusarToleranciaInvalida() {
+        assertEquals(ConciliaPayCli.ERRO_USO, executar("a.csv", "b.csv", "--tolerancia", "-1"));
+        assertEquals(ConciliaPayCli.ERRO_USO, executar("a.csv", "b.csv", "--tolerancia", "abc"));
+        assertEquals(ConciliaPayCli.ERRO_USO, executar("a.csv", "b.csv", "--tolerancia", "0.001"));
+        assertEquals(ConciliaPayCli.ERRO_USO, executar("a.csv", "b.csv", "--tolerancia"));
+        assertTrue(erro().contains("tolerância inválida"), erro());
+    }
+
+    @Test
     void deveMostrarAjuda() {
         assertEquals(ConciliaPayCli.SUCESSO, executar("--ajuda"));
         assertTrue(saida().startsWith("Uso:"), saida());

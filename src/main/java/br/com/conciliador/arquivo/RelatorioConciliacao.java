@@ -1,5 +1,6 @@
 package br.com.conciliador.arquivo;
 
+import br.com.conciliador.dominio.Casamento;
 import br.com.conciliador.dominio.Cobranca;
 import br.com.conciliador.dominio.Conciliada;
 import br.com.conciliador.dominio.Divergente;
@@ -13,8 +14,10 @@ import java.io.IOException;
 import java.io.Writer;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -25,7 +28,7 @@ public final class RelatorioConciliacao {
     public static final String CABECALHO_CSV = String.join(";",
             "status", "id_cobranca", "id_transacao", "meio", "identificador",
             "valor_esperado", "valor_recebido", "diferenca",
-            "data_vencimento", "data_pagamento", "pago_atrasado");
+            "data_vencimento", "data_pagamento", "pago_atrasado", "dias_atraso", "observacao");
 
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
@@ -38,6 +41,7 @@ public final class RelatorioConciliacao {
 
         List<Conciliada> conciliadas = resultado.conciliadas();
         List<Conciliada> atrasadas = conciliadas.stream().filter(Conciliada::pagoAtrasado).toList();
+        long naTolerancia = conciliadas.stream().filter(Conciliada::dentroDaTolerancia).count();
         List<Divergente> divergentes = resultado.divergentes();
         List<Orfa> orfas = resultado.orfas();
         List<Pendente> pendentes = resultado.pendentes();
@@ -46,7 +50,8 @@ public final class RelatorioConciliacao {
         sb.append("=== Resultado da conciliação ===\n");
         linhaTotal(sb, "Conciliadas", conciliadas.size(),
                 "recebido R$ " + moeda(somar(conciliadas, c -> c.transacao().valor()))
-                        + (atrasadas.isEmpty() ? "" : " (" + atrasadas.size() + " em atraso)"));
+                        + observacoes(atrasadas.isEmpty() ? null : atrasadas.size() + " em atraso",
+                                      naTolerancia == 0 ? null : naTolerancia + " dentro da tolerância"));
         linhaTotal(sb, "Divergentes", divergentes.size(),
                 "diferença líquida R$ " + moeda(somar(divergentes, Divergente::diferenca)));
         linhaTotal(sb, "Órfãs", orfas.size(),
@@ -57,25 +62,28 @@ public final class RelatorioConciliacao {
         if (!divergentes.isEmpty()) {
             sb.append("\nDivergentes\n");
             for (Divergente d : divergentes) {
-                sb.append(String.format(PT_BR, "  %s <- %s  %s %s  esperado %s  recebido %s  diferença %s%n",
+                sb.append(String.format(PT_BR, "  %s <- %s  %s %s  esperado %s  recebido %s  diferença %s (%s)%n",
                         d.cobranca().id(), d.transacao().id(), d.cobranca().meio(), d.cobranca().identificador(),
-                        moeda(d.cobranca().valor()), moeda(d.transacao().valor()), moeda(d.diferenca())));
+                        moeda(d.cobranca().valor()), moeda(d.transacao().valor()), moeda(d.diferenca()),
+                        d.tipo().descricao()));
             }
         }
         if (!atrasadas.isEmpty()) {
             sb.append("\nPagas em atraso\n");
             for (Conciliada c : atrasadas) {
-                sb.append(String.format(PT_BR, "  %s <- %s  venceu %s  pago %s%n",
+                sb.append(String.format(PT_BR, "  %s <- %s  venceu %s  pago %s  (%d %s)%n",
                         c.cobranca().id(), c.transacao().id(),
-                        c.cobranca().dataVencimento(), c.transacao().dataPagamento()));
+                        c.cobranca().dataVencimento(), c.transacao().dataPagamento(),
+                        c.diasAtraso(), c.diasAtraso() == 1 ? "dia" : "dias"));
             }
         }
         if (!orfas.isEmpty()) {
             sb.append("\nÓrfãs (no extrato, sem cobrança)\n");
             for (Orfa o : orfas) {
                 Transacao t = o.transacao();
-                sb.append(String.format(PT_BR, "  %s  %s %s  R$ %s  em %s%n",
-                        t.id(), t.meio(), t.identificador(), moeda(t.valor()), t.dataPagamento()));
+                sb.append(String.format(PT_BR, "  %s  %s %s  R$ %s  em %s  (%s)%n",
+                        t.id(), t.meio(), t.identificador(), moeda(t.valor()), t.dataPagamento(),
+                        o.motivo().descricao()));
             }
         }
         if (!pendentes.isEmpty()) {
@@ -101,43 +109,40 @@ public final class RelatorioConciliacao {
         destino.write(CABECALHO_CSV);
         destino.write('\n');
         for (Conciliada c : resultado.conciliadas()) {
-            linhaCsv(destino, "CONCILIADA", c.cobranca(), c.transacao(), BigDecimal.ZERO, c.pagoAtrasado());
+            escreverLinha(destino, casamento("CONCILIADA", c, c.dentroDaTolerancia() ? "DENTRO_DA_TOLERANCIA" : ""));
         }
         for (Divergente d : resultado.divergentes()) {
-            boolean atrasado = d.transacao().dataPagamento().isAfter(d.cobranca().dataVencimento());
-            linhaCsv(destino, "DIVERGENTE", d.cobranca(), d.transacao(), d.diferenca(), atrasado);
+            escreverLinha(destino, casamento("DIVERGENTE", d, d.tipo().name()));
         }
         for (Orfa o : resultado.orfas()) {
-            linhaCsv(destino, "ORFA", null, o.transacao(), null, null);
+            Transacao t = o.transacao();
+            escreverLinha(destino, List.of("ORFA", "", texto(t.id()), t.meio().name(), texto(t.identificador()),
+                    "", valor(t.valor()), "", "", data(t.dataPagamento()), "", "", o.motivo().name()));
         }
         for (Pendente p : resultado.pendentes()) {
-            linhaCsv(destino, "PENDENTE", p.cobranca(), null, null, null);
+            Cobranca c = p.cobranca();
+            escreverLinha(destino, List.of("PENDENTE", texto(c.id()), "", c.meio().name(), texto(c.identificador()),
+                    valor(c.valor()), "", "", data(c.dataVencimento()), "", "", "", ""));
         }
         destino.flush();
     }
 
-    private static void linhaCsv(
-            Writer destino,
-            String status,
-            Cobranca c,
-            Transacao t,
-            BigDecimal diferenca,
-            Boolean pagoAtrasado
-    ) throws IOException {
-        String linha = String.join(";",
-                status,
-                c == null ? "" : texto(c.id()),
-                t == null ? "" : texto(t.id()),
-                (c != null ? c.meio() : t.meio()).name(),
-                texto(c != null ? c.identificador() : t.identificador()),
-                c == null ? "" : c.valor().toPlainString(),
-                t == null ? "" : t.valor().toPlainString(),
-                diferenca == null ? "" : diferenca.toPlainString(),
-                data(c == null ? null : c.dataVencimento()),
-                data(t == null ? null : t.dataPagamento()),
-                pagoAtrasado == null ? "" : pagoAtrasado.toString());
-        destino.write(linha);
+    private static List<String> casamento(String status, Casamento casamento, String observacao) {
+        Cobranca c = casamento.cobranca();
+        Transacao t = casamento.transacao();
+        return List.of(status, texto(c.id()), texto(t.id()), c.meio().name(), texto(c.identificador()),
+                valor(c.valor()), valor(t.valor()), valor(casamento.diferenca()),
+                data(c.dataVencimento()), data(t.dataPagamento()),
+                String.valueOf(casamento.pagoAtrasado()), String.valueOf(casamento.diasAtraso()), observacao);
+    }
+
+    private static void escreverLinha(Writer destino, List<String> campos) throws IOException {
+        destino.write(String.join(";", campos));
         destino.write('\n');
+    }
+
+    private static String valor(BigDecimal valor) {
+        return valor.toPlainString();
     }
 
     /**
@@ -157,7 +162,13 @@ public final class RelatorioConciliacao {
     }
 
     private static String data(LocalDate data) {
-        return data == null ? "" : data.toString();
+        return data.toString();
+    }
+
+    /** Junta as observações não nulas entre parênteses, ex.: " (1 em atraso, 2 dentro da tolerância)". */
+    private static String observacoes(String... itens) {
+        List<String> presentes = Arrays.stream(itens).filter(Objects::nonNull).toList();
+        return presentes.isEmpty() ? "" : " (" + String.join(", ", presentes) + ")";
     }
 
     private static void linhaTotal(StringBuilder sb, String rotulo, int quantidade, String detalhe) {
