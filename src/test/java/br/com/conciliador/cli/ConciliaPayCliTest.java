@@ -9,6 +9,9 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,6 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConciliaPayCliTest {
 
+    /** "Hoje" fixo: 27/11/2026. */
+    private static final Clock HOJE = Clock.fixed(Instant.parse("2026-11-27T12:00:00Z"), ZoneOffset.UTC);
+
     @TempDir
     Path pasta;
 
@@ -24,7 +30,7 @@ class ConciliaPayCliTest {
     private final ByteArrayOutputStream err = new ByteArrayOutputStream();
 
     private int executar(String... args) {
-        return new ConciliaPayCli().executar(args,
+        return new ConciliaPayCli(HOJE).executar(args,
                 new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8));
     }
@@ -103,6 +109,31 @@ class ConciliaPayCliTest {
         assertEquals(ConciliaPayCli.ERRO_USO, executar("a.csv", "b.csv", "--tolerancia", "0.001"));
         assertEquals(ConciliaPayCli.ERRO_USO, executar("a.csv", "b.csv", "--tolerancia"));
         assertTrue(erro().contains("tolerância inválida"), erro());
+    }
+
+    @Test
+    void usaHojeComoDataDeReferenciaPadrao() throws IOException {
+        executar(cobrancasValidas().toString(), arquivo("vazio.csv", "id;valor;meio;data_pagamento;identificador\n").toString());
+
+        assertTrue(saida().contains("Data de referência: 2026-11-27"), saida());
+        assertTrue(saida().contains("vencida há 7 dias"), saida());
+    }
+
+    @Test
+    void dataDeReferenciaInformadaMudaASituacaoDasPendencias() throws IOException {
+        Path vazio = arquivo("vazio.csv", "id;valor;meio;data_pagamento;identificador\n");
+
+        assertEquals(ConciliaPayCli.SUCESSO,
+                executar(cobrancasValidas().toString(), vazio.toString(), "--data-referencia", "15/11/2026"), erro());
+        assertTrue(saida().contains("Data de referência: 2026-11-15"), saida());
+        assertTrue(saida().contains("vence em 5 dias"), saida());
+        assertFalse(saida().contains("Inadimplência por faixa"), saida());
+    }
+
+    @Test
+    void deveRecusarDataDeReferenciaInvalida() {
+        assertEquals(ConciliaPayCli.ERRO_USO, executar("a.csv", "b.csv", "--data-referencia", "31/02/2026"));
+        assertTrue(erro().contains("data de referência inválida"), erro());
     }
 
     @Test

@@ -11,7 +11,8 @@ public record ResultadoConciliacao(
         List<Conciliada> conciliadas,
         List<Divergente> divergentes,
         List<Orfa> orfas,
-        List<Pendente> pendentes
+        List<Pendente> pendentes,
+        List<Alerta> alertas
 ) {
 
     public ResultadoConciliacao {
@@ -19,9 +20,21 @@ public record ResultadoConciliacao(
         ValidadorConciliacao.validarListaNaoNulaSemElementosNulos(divergentes, "divergentes");
         ValidadorConciliacao.validarListaNaoNulaSemElementosNulos(orfas, "orfas");
         ValidadorConciliacao.validarListaNaoNulaSemElementosNulos(pendentes, "pendentes");
+        ValidadorConciliacao.validarListaNaoNulaSemElementosNulos(alertas, "alertas");
         conciliadas = List.copyOf(conciliadas);
         divergentes = List.copyOf(divergentes);
         orfas = List.copyOf(orfas);
         pendentes = List.copyOf(pendentes);
+        alertas = List.copyOf(alertas);
+    }
+
+    /** Resultado sem alertas. */
+    public ResultadoConciliacao(
+            List<Conciliada> conciliadas,
+            List<Divergente> divergentes,
+            List<Orfa> orfas,
+            List<Pendente> pendentes
+    ) {
+        this(conciliadas, divergentes, orfas, pendentes, List.of());
     }
 }

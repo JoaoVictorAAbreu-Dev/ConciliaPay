@@ -1,9 +1,11 @@
 package br.com.conciliador.arquivo;
 
+import br.com.conciliador.dominio.Alerta;
 import br.com.conciliador.dominio.Casamento;
 import br.com.conciliador.dominio.Cobranca;
 import br.com.conciliador.dominio.Conciliada;
 import br.com.conciliador.dominio.Divergente;
+import br.com.conciliador.dominio.FaixaVencimento;
 import br.com.conciliador.dominio.Orfa;
 import br.com.conciliador.dominio.Pendente;
 import br.com.conciliador.dominio.ResultadoConciliacao;
@@ -15,10 +17,13 @@ import java.io.Writer;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Gera relatórios a partir de um {@link ResultadoConciliacao}: um resumo legível e uma exportação CSV.
@@ -32,9 +37,28 @@ public final class RelatorioConciliacao {
 
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
+    private final LocalDate dataReferencia;
+
+    /** Relatório com data de referência de hoje (usada para classificar pendências vencidas). */
+    public RelatorioConciliacao() {
+        this(LocalDate.now());
+    }
+
+    /**
+     * @param dataReferencia data usada para dizer se uma cobrança pendente está vencida e há quantos dias
+     */
+    public RelatorioConciliacao(LocalDate dataReferencia) {
+        ValidadorConciliacao.validarData(dataReferencia, "dataReferencia");
+        this.dataReferencia = dataReferencia;
+    }
+
+    public LocalDate dataReferencia() {
+        return dataReferencia;
+    }
+
     /**
      * Resumo em texto: totais por categoria seguidos do detalhamento do que exige atenção
-     * (divergentes, órfãs, pendentes e pagamentos em atraso).
+     * (alertas, divergentes, pagamentos em atraso, órfãs, pendentes e inadimplência por faixa).
      */
     public String gerarResumo(ResultadoConciliacao resultado) {
         ValidadorConciliacao.validarObrigatorio(resultado, "resultado");
@@ -45,9 +69,12 @@ public final class RelatorioConciliacao {
         List<Divergente> divergentes = resultado.divergentes();
         List<Orfa> orfas = resultado.orfas();
         List<Pendente> pendentes = resultado.pendentes();
+        List<Pendente> vencidas = pendentes.stream().filter(p -> p.vencida(dataReferencia)).toList();
+        List<Alerta> alertas = resultado.alertas();
 
         StringBuilder sb = new StringBuilder();
         sb.append("=== Resultado da conciliação ===\n");
+        sb.append("Data de referência: ").append(dataReferencia).append('\n');
         linhaTotal(sb, "Conciliadas", conciliadas.size(),
                 "recebido R$ " + moeda(somar(conciliadas, c -> c.transacao().valor()))
                         + observacoes(atrasadas.isEmpty() ? null : atrasadas.size() + " em atraso",
@@ -57,7 +84,19 @@ public final class RelatorioConciliacao {
         linhaTotal(sb, "Órfãs", orfas.size(),
                 "recebido sem cobrança R$ " + moeda(somar(orfas, o -> o.transacao().valor())));
         linhaTotal(sb, "Pendentes", pendentes.size(),
-                "a receber R$ " + moeda(somar(pendentes, p -> p.cobranca().valor())));
+                "a receber R$ " + moeda(somar(pendentes, p -> p.cobranca().valor()))
+                        + observacoes(vencidas.isEmpty() ? null : vencidas.size() + (vencidas.size() == 1 ? " vencida" : " vencidas") + ", R$ "
+                                + moeda(somar(vencidas, p -> p.cobranca().valor()))));
+        if (!alertas.isEmpty()) {
+            linhaTotal(sb, "Alertas", alertas.size(), "revisar os dados abaixo");
+        }
+
+        if (!alertas.isEmpty()) {
+            sb.append("\nAlertas\n");
+            for (Alerta alerta : alertas) {
+                sb.append("  ").append(alerta.mensagem()).append('\n');
+            }
+        }
 
         if (!divergentes.isEmpty()) {
             sb.append("\nDivergentes\n");
@@ -71,10 +110,9 @@ public final class RelatorioConciliacao {
         if (!atrasadas.isEmpty()) {
             sb.append("\nPagas em atraso\n");
             for (Conciliada c : atrasadas) {
-                sb.append(String.format(PT_BR, "  %s <- %s  venceu %s  pago %s  (%d %s)%n",
+                sb.append(String.format(PT_BR, "  %s <- %s  venceu %s  pago %s  (%s)%n",
                         c.cobranca().id(), c.transacao().id(),
-                        c.cobranca().dataVencimento(), c.transacao().dataPagamento(),
-                        c.diasAtraso(), c.diasAtraso() == 1 ? "dia" : "dias"));
+                        c.cobranca().dataVencimento(), c.transacao().dataPagamento(), dias(c.diasAtraso())));
             }
         }
         if (!orfas.isEmpty()) {
@@ -90,9 +128,16 @@ public final class RelatorioConciliacao {
             sb.append("\nPendentes (cobrança sem pagamento)\n");
             for (Pendente p : pendentes) {
                 Cobranca c = p.cobranca();
-                sb.append(String.format(PT_BR, "  %s  %s %s  R$ %s  vence %s%n",
-                        c.id(), c.meio(), c.identificador(), moeda(c.valor()), c.dataVencimento()));
+                sb.append(String.format(PT_BR, "  %s  %s %s  R$ %s  vence %s  (%s)%n",
+                        c.id(), c.meio(), c.identificador(), moeda(c.valor()), c.dataVencimento(), situacao(p)));
             }
+        }
+        if (!vencidas.isEmpty()) {
+            sb.append("\nInadimplência por faixa\n");
+            Map<FaixaVencimento, List<Pendente>> porFaixa = vencidas.stream().collect(Collectors.groupingBy(
+                    p -> p.faixa(dataReferencia), () -> new EnumMap<>(FaixaVencimento.class), Collectors.toList()));
+            porFaixa.forEach((faixa, itens) -> sb.append(String.format(PT_BR, "  %-16s %4d   R$ %s%n",
+                    faixa.descricao(), itens.size(), moeda(somar(itens, p -> p.cobranca().valor())))));
         }
         return sb.toString();
     }
@@ -122,9 +167,24 @@ public final class RelatorioConciliacao {
         for (Pendente p : resultado.pendentes()) {
             Cobranca c = p.cobranca();
             escreverLinha(destino, List.of("PENDENTE", texto(c.id()), "", c.meio().name(), texto(c.identificador()),
-                    valor(c.valor()), "", "", data(c.dataVencimento()), "", "", "", ""));
+                    valor(c.valor()), "", "", data(c.dataVencimento()), "", "",
+                    String.valueOf(p.diasVencida(dataReferencia)), p.faixa(dataReferencia).name()));
         }
         destino.flush();
+    }
+
+    /** "vencida há 3 dias", "vence hoje" ou "vence em 5 dias", em relação à data de referência. */
+    private String situacao(Pendente pendente) {
+        long vencidaHa = pendente.diasVencida(dataReferencia);
+        if (vencidaHa > 0) {
+            return "vencida há " + dias(vencidaHa);
+        }
+        long faltam = pendente.diasParaVencer(dataReferencia);
+        return faltam == 0 ? "vence hoje" : "vence em " + dias(faltam);
+    }
+
+    private static String dias(long quantidade) {
+        return quantidade + (quantidade == 1 ? " dia" : " dias");
     }
 
     private static List<String> casamento(String status, Casamento casamento, String observacao) {

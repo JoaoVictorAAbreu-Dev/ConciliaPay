@@ -1,5 +1,6 @@
 package br.com.conciliador.servico;
 
+import br.com.conciliador.dominio.Alerta;
 import br.com.conciliador.dominio.ChaveConciliacao;
 import br.com.conciliador.dominio.Cobranca;
 import br.com.conciliador.dominio.Conciliada;
@@ -32,7 +33,9 @@ import java.util.stream.Collectors;
  *     <li><b>Dentro da tolerância</b>: escolhe a transação de menor diferença.</li>
  *     <li><b>Qualquer valor</b>: as cobranças restantes ficam com a primeira transação disponível e viram divergência.</li>
  * </ol>
- * <p>Cobranças sem transação ficam pendentes; transações não usadas viram órfãs, com o {@link MotivoOrfa}.</p>
+ * <p>Cobranças sem transação ficam pendentes; transações não usadas viram órfãs, com o {@link MotivoOrfa}.
+ * Boletos com dígito verificador inválido, ou com valor/vencimento embutido diferente da cobrança, geram
+ * {@link Alerta}s, sem impedir a conciliação.</p>
  */
 public class MotorConciliacao {
 
@@ -78,7 +81,7 @@ public class MotorConciliacao {
             }
         }
 
-        return montarResultado(cobrancas, casamentos, extrato.restantes());
+        return montarResultado(cobrancas, transacoes, casamentos, extrato.restantes());
     }
 
     private enum Rodada { VALOR_EXATO, DENTRO_DA_TOLERANCIA, QUALQUER_VALOR }
@@ -97,6 +100,7 @@ public class MotorConciliacao {
 
     private ResultadoConciliacao montarResultado(
             List<Cobranca> cobrancas,
+            List<Transacao> transacoes,
             Transacao[] casamentos,
             List<Transacao> naoUtilizadas
     ) {
@@ -121,7 +125,9 @@ public class MotorConciliacao {
                 .map(transacao -> new Orfa(transacao, motivoOrfa(transacao, chavesCobradas)))
                 .toList();
 
-        return new ResultadoConciliacao(conciliadas, divergentes, orfas, pendentes);
+        List<Alerta> alertas = InspecaoBoletos.inspecionar(cobrancas, transacoes);
+
+        return new ResultadoConciliacao(conciliadas, divergentes, orfas, pendentes, alertas);
     }
 
     private static MotivoOrfa motivoOrfa(Transacao transacao, Set<ChaveConciliacao> chavesCobradas) {

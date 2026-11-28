@@ -13,9 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -53,8 +51,6 @@ public final class LeitorCsv {
     public static final String COLUNA_DATA_VENCIMENTO = "data_vencimento";
     public static final String COLUNA_DATA_PAGAMENTO = "data_pagamento";
 
-    private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/uuuu")
-            .withResolverStyle(ResolverStyle.STRICT);
     /** {@code 1234}, {@code 1234.5}, {@code 1234.56}: ponto decimal, no máximo 2 casas. */
     private static final Pattern VALOR_PONTO = Pattern.compile("-?\\d+(\\.\\d{1,2})?");
     /** {@code 1234,56} ou {@code 1.234,56}: formato brasileiro; com separador de milhar a vírgula é obrigatória. */
@@ -230,9 +226,9 @@ public final class LeitorCsv {
                 return null;
             }
             try {
-                return bruto.contains("/") ? LocalDate.parse(bruto, DATA_BR) : LocalDate.parse(bruto);
+                return Datas.interpretar(bruto);
             } catch (DateTimeParseException e) {
-                throw erro("data inválida '" + bruto + "' na coluna '" + coluna + "' (use aaaa-mm-dd ou dd/mm/aaaa).");
+                throw erro("data inválida '" + bruto + "' na coluna '" + coluna + "' (use " + Datas.FORMATOS_ACEITOS + ").");
             }
         }
 

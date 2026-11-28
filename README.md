@@ -4,7 +4,7 @@ Motor de conciliação de pagamentos em Java 21 (biblioteca pura com Maven e JUn
 
 ## Estrutura do Projeto
 
-- `br.com.conciliador.dominio`: modelos imutáveis (`Cobranca`, `Transacao`, `MeioPagamento`, `ChaveConciliacao`, `Casamento` → `Conciliada`/`Divergente`, `Orfa` + `MotivoOrfa`, `Pendente`, `TipoDivergencia`, `ResultadoConciliacao`).
+- `br.com.conciliador.dominio`: modelos imutáveis (`Cobranca`, `Transacao`, `MeioPagamento`, `ChaveConciliacao`, `Casamento` → `Conciliada`/`Divergente`, `Orfa` + `MotivoOrfa`, `Pendente` + `FaixaVencimento`, `TipoDivergencia`, `Boleto`, `Alerta` + `TipoAlerta`, `ResultadoConciliacao`).
 - `br.com.conciliador.validacao`: validação centralizada (`ValidadorConciliacao`, `ValidacaoConciliacaoException`).
 - `br.com.conciliador.servico`: motor de conciliação (`MotorConciliacao`).
 - `br.com.conciliador.arquivo`: leitura de CSV (`LeitorCsv`) e relatórios (`RelatorioConciliacao`).
@@ -34,12 +34,21 @@ Motor de conciliação de pagamentos em Java 21 (biblioteca pura com Maven e JUn
     - `PAGAMENTO_DUPLICADO`: a cobrança da mesma chave já foi quitada por outra transação;
     - `MEIO_DIVERGENTE`: existe cobrança com o mesmo identificador em outro meio;
     - `SEM_COBRANCA`: nenhuma cobrança com esse identificador.
-11. `Pendente`: cobrança sem transação.
+11. `Pendente`: cobrança sem transação. Em relação a uma data de referência (`--data-referencia`, padrão hoje):
+    - `diasVencida()` e `diasParaVencer()`; vencer hoje ainda não é atraso;
+    - `faixa()`: `A_VENCER`, `ATE_30_DIAS`, `DE_31_A_60_DIAS`, `DE_61_A_90_DIAS` ou `ACIMA_DE_90_DIAS`. O resumo mostra a inadimplência por faixa.
+
+**Validação de boletos** (`Boleto`, padrão FEBRABAN)
+12. Confere os dígitos verificadores da linha digitável e do código de barras: módulo 10 nos campos e módulo 11 no dígito geral (bancário), ou módulo 10/11 conforme o identificador de valor (arrecadação).
+13. Extrai o valor embutido e, no bancário, o vencimento pelo fator. O fator reiniciou em 1000 em 22/02/2025, então das duas datas possíveis é escolhida a mais próxima do vencimento da cobrança.
+14. Gera `Alerta`s, sem impedir a conciliação:
+    - `BOLETO_DIGITO_INVALIDO`: provável erro de digitação (cobrança ou extrato);
+    - `BOLETO_VALOR_DIVERGENTE` / `BOLETO_VENCIMENTO_DIVERGENTE`: o código do boleto não bate com a cobrança. Transações não são comparadas, porque o valor pago pode incluir juros, multa ou desconto.
 
 **Integridade**
-12. Valores monetários em `BigDecimal`, comparados numericamente (`100.0` = `100.00`).
-13. Entradas inválidas (valor negativo, campo nulo, ID ou identificador vazio) lançam `ValidacaoConciliacaoException`.
-14. Diferença e atraso são sempre calculados a partir dos dados, e não informados de fora. `Conciliada` e `Divergente` rejeitam pares com chaves diferentes, e `Divergente` rejeita valores iguais.
+15. Valores monetários em `BigDecimal`, comparados numericamente (`100.0` = `100.00`).
+16. Entradas inválidas (valor negativo, campo nulo, ID ou identificador vazio) lançam `ValidacaoConciliacaoException`.
+17. Diferença e atraso são sempre calculados a partir dos dados, e não informados de fora. `Conciliada` e `Divergente` rejeitam pares com chaves diferentes, e `Divergente` rejeita valores iguais.
 
 ## Como Rodar os Testes
 
@@ -59,21 +68,31 @@ java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar exemplos/cobrancas.cs
 
 # aceitando até 5 centavos de diferença como conciliado
 java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar exemplos/cobrancas.csv exemplos/extrato.csv --tolerancia 0,05
+
+# situação das pendências em uma data específica (padrão: hoje)
+java -jar target/conciliador-pagamentos-1.0.0-SNAPSHOT.jar exemplos/cobrancas.csv exemplos/extrato.csv --data-referencia 27/11/2026
 ```
 
 O resumo sai no terminal:
 
 ```text
 === Resultado da conciliação ===
+Data de referência: 2026-11-27
 Conciliadas:    3   recebido R$ 1.490,80 (1 em atraso)
 Divergentes:    1   diferença líquida R$ -10,00
 Órfãs:          1   recebido sem cobrança R$ 75,00
-Pendentes:      2   a receber R$ 365,00
+Pendentes:      3   a receber R$ 424,90 (1 vencida, R$ 59,90)
+Alertas:        1   revisar os dados abaixo
+
+Alertas
+  cobrança C07: dígitos verificadores do boleto não conferem (possível erro de digitação).
 ...
+Inadimplência por faixa
+  31 a 60 dias        1   R$ 59,90
 ```
 
 Com `--saida` (ou `-o`), todas as linhas classificadas são gravadas em CSV, com as colunas
-`status;id_cobranca;id_transacao;meio;identificador;valor_esperado;valor_recebido;diferenca;data_vencimento;data_pagamento;pago_atrasado;dias_atraso;observacao`. A `observacao` traz o tipo da divergência, o motivo da órfã ou `DENTRO_DA_TOLERANCIA`.
+`status;id_cobranca;id_transacao;meio;identificador;valor_esperado;valor_recebido;diferenca;data_vencimento;data_pagamento;pago_atrasado;dias_atraso;observacao`. A `observacao` traz o tipo da divergência, o motivo da órfã, `DENTRO_DA_TOLERANCIA` ou, para pendentes, a faixa de vencimento (com `dias_atraso` = dias vencida na data de referência).
 
 No CSV de saída, campos com `;` ou aspas vêm entre aspas, e textos iniciados por `=`, `+`, `-` ou `@` recebem um `'` na frente para não virarem fórmula no Excel. O arquivo de saída não pode ser um dos arquivos de entrada.
 
